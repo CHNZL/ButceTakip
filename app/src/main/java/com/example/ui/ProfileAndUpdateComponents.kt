@@ -34,6 +34,9 @@ import coil.compose.AsyncImage
 import com.example.BuildConfig
 import com.example.ui.theme.*
 import com.example.updater.UpdateInfo
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 sealed class UpdateDialogState {
     data object Checking : UpdateDialogState()
@@ -463,8 +466,11 @@ fun ProfileMenuBottomSheet(
     profilePictureUrl: String?,
     isSignedIn: Boolean,
     isCloudAuthenticated: Boolean,
+    lastCloudSyncAt: Long = 0L,
+    isSyncingCloud: Boolean = false,
     isDarkTheme: Boolean,
     onToggleTheme: (Boolean) -> Unit,
+    onSyncCloudNow: (() -> Unit)? = null,
     onCheckUpdate: () -> Unit,
     onOpenSavingsCalculator: () -> Unit,
     onOpenMortgageCalculator: () -> Unit,
@@ -588,7 +594,11 @@ fun ProfileMenuBottomSheet(
                                             .background(if (isCloudAuthenticated) mint else sky)
                                     )
                                     Text(
-                                        text = if (isCloudAuthenticated) "Bulut Hesabı Aktif" else "Yerel Cihaz Modu",
+                                        text = when {
+                                            isCloudAuthenticated -> "Bulut Senkronizasyonu Aktif"
+                                            isSignedIn -> "Çevrimdışı Hesap"
+                                            else -> "Oturum Açılmadı"
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (isCloudAuthenticated) mint else sky
@@ -701,6 +711,67 @@ fun ProfileMenuBottomSheet(
             Column {
                 SettingsSectionHeader("Yönetim & Hesap")
                 SettingsGroupCard {
+                    if (isCloudAuthenticated && onSyncCloudNow != null) {
+                        val lastSyncSubtitle = remember(lastCloudSyncAt, isSyncingCloud) {
+                            when {
+                                isSyncingCloud -> "Verileriniz bulutla eşitleniyor..."
+                                lastCloudSyncAt > 0L -> {
+                                    val fmt = SimpleDateFormat("dd MMM, HH:mm", Locale.forLanguageTag("tr-TR"))
+                                    "Son eşitleme: ${fmt.format(Date(lastCloudSyncAt))}"
+                                }
+                                else -> "Değişiklikler otomatik olarak buluta kaydedilir"
+                            }
+                        }
+                        SettingsRowItem(
+                            icon = if (isSyncingCloud) Icons.Rounded.CloudSync else Icons.Rounded.CloudDone,
+                            iconTint = mint,
+                            title = "Bulut Yedekleme",
+                            subtitle = lastSyncSubtitle,
+                            showChevron = false,
+                            testTag = "profile_cloud_sync_row",
+                            onClick = if (!isSyncingCloud) onSyncCloudNow else null,
+                            trailing = {
+                                Surface(
+                                    onClick = { if (!isSyncingCloud) onSyncCloudNow() },
+                                    enabled = !isSyncingCloud,
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = mint.copy(alpha = if (isDark) 0.18f else 0.12f),
+                                    border = BorderStroke(0.7.dp, mint.copy(alpha = 0.35f)),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 36.dp)
+                                        .testTag("profile_cloud_sync_now_button")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        if (isSyncingCloud) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(13.dp),
+                                                strokeWidth = 2.dp,
+                                                color = mint
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Sync,
+                                                contentDescription = "Bulutla Eşitle",
+                                                tint = mint,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = if (isSyncingCloud) "Eşitleniyor" else "Eşitle",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = mint
+                                        )
+                                    }
+                                }
+                            }
+                        )
+                        SettingsInsetDivider()
+                    }
                     SettingsRowItem(
                         icon = Icons.Rounded.Tune,
                         iconTint = mint,

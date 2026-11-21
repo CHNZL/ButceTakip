@@ -141,4 +141,8 @@ class PreferenceManager(context: Context) {
     var lastMissingReminderDate: String
         get() = prefs.getString("last_missing_reminder_date", "") ?: ""
         set(value) = prefs.edit().putString("last_missing_reminder_date", value).apply()
+
+    var lastCloudSyncAt: Long
+        get() = prefs.getLong("last_cloud_sync_at", 0L)
+        set(value) = prefs.edit().putLong("last_cloud_sync_at", value).apply()
 }

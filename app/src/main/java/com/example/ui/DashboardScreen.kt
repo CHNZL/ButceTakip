@@ -81,6 +81,8 @@ fun DashboardScreen(
     val remindMissingMonthlyPayments by viewModel.remindMissingMonthlyPayments.collectAsStateWithLifecycle()
     val expenseCategories by viewModel.expenseCategories.collectAsStateWithLifecycle()
     val persons by viewModel.persons.collectAsStateWithLifecycle()
+    val lastCloudSyncAt by viewModel.lastCloudSyncAt.collectAsStateWithLifecycle()
+    val isSyncingCloud by viewModel.isSyncingCloud.collectAsStateWithLifecycle()
 
     var showAddDialog by remember { mutableStateOf(false) }
     var initialSavingCategory by remember { mutableStateOf<String?>(null) }
@@ -796,15 +798,23 @@ fun DashboardScreen(
             ?: "Çevrimdışı Çalışma Alanı"
         val profilePhoto = authUser?.profilePictureUrl ?: savedPicUrl.takeIf { it.isNotBlank() }
         val isSignedIn = authUser != null || currentUserId.isNotBlank()
+        val isOnlineAccount = authUser != null || (currentUserId.isNotBlank() && currentUserId != "offline_user")
 
         ProfileMenuBottomSheet(
             displayName = profileDisplayName,
             accountSubtitle = profileSubtitle,
             profilePictureUrl = profilePhoto,
             isSignedIn = isSignedIn,
-            isCloudAuthenticated = authUser != null,
+            isCloudAuthenticated = isOnlineAccount,
+            lastCloudSyncAt = lastCloudSyncAt,
+            isSyncingCloud = isSyncingCloud,
             isDarkTheme = isDark,
             onToggleTheme = { viewModel.toggleDarkTheme(it) },
+            onSyncCloudNow = {
+                viewModel.syncToCloudNow { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
             onCheckUpdate = {
                 showProfileMenu = false
                 updateDialogState = UpdateDialogState.Checking

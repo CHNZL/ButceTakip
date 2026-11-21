@@ -103,6 +103,15 @@ class BudgetViewModel(
     private val _remindMissingMonthlyPayments = MutableStateFlow(preferenceManager.remindMissingMonthlyPayments)
     val remindMissingMonthlyPayments = _remindMissingMonthlyPayments.asStateFlow()
 
+    private val _isCloudConfigured = MutableStateFlow(CloudSyncManager.isConfigured)
+    val isCloudConfigured = _isCloudConfigured.asStateFlow()
+
+    private val _lastCloudSyncAt = MutableStateFlow(preferenceManager.lastCloudSyncAt)
+    val lastCloudSyncAt = _lastCloudSyncAt.asStateFlow()
+
+    private val _isSyncingCloud = MutableStateFlow(false)
+    val isSyncingCloud = _isSyncingCloud.asStateFlow()
+
     fun toggleDarkTheme(enabled: Boolean) {
         preferenceManager.darkThemeEnabled = enabled
         _darkThemeEnabled.value = enabled
@@ -636,8 +645,12 @@ class BudgetViewModel(
     )
 
     init {
-        // Auto-restore on startup if logged in and DB is empty
-        if (preferenceManager.userId.isNotBlank()) {
+        // Initialize CloudSync eagerly so online status is accurate on app restart
+        _isCloudConfigured.value = initCloud()
+
+        // Auto-restore on startup if logged in with an online account and DB is empty
+        val savedUid = preferenceManager.userId
+        if (savedUid.isNotBlank() && savedUid != "offline_user") {
             viewModelScope.launch {
                 val hasData = repository.allTransactions.first().isNotEmpty() || 
                               repository.allSavings.first().isNotEmpty() ||
@@ -836,56 +849,111 @@ class BudgetViewModel(
     }
 
     private fun initCloud(): Boolean {
-        return CloudSyncManager.initialize(getApplication())
+        val ok = CloudSyncManager.initialize(getApplication())
+        _isCloudConfigured.value = ok
+        return ok
     }
 
     fun login(userId: String) {
         if (userId.isNotBlank()) {
             preferenceManager.userId = userId
             _currentUserId.value = userId
-            _syncStatus.value = "Oturum açılıyor ve eşitleniyor..."
-            restoreFromCloudSilently {
-                _syncStatus.value = null
+            if (userId != "offline_user") {
+                _syncStatus.value = "Oturum açılıyor ve eşitleniyor..."
+                restoreFromCloudSilently {
+                    _syncStatus.value = null
+                }
             }
         }
     }
 
     fun logout() {
         preferenceManager.userId = ""
+        preferenceManager.lastCloudSyncAt = 0L
         _currentUserId.value = ""
+        _lastCloudSyncAt.value = 0L
         viewModelScope.launch {
             repository.clearAllData()
         }
     }
 
+    fun syncToCloudNow(onResult: (Boolean, String) -> Unit) {
+        val userId = preferenceManager.userId
+        if (userId.isBlank() || userId == "offline_user") {
+            onResult(false, "Bulut eşitleme için Google hesabınızla giriş yapın.")
+            return
+        }
+        if (!initCloud()) {
+            onResult(false, "Bulut servisi şu an yapılandırılmamış.")
+            return
+        }
+        if (_isSyncingCloud.value) return
+        _isSyncingCloud.value = true
+        viewModelScope.launch {
+            try {
+                val ok = performCloudBackup(userId)
+                withContext(Dispatchers.Main) {
+                    if (ok) {
+                        onResult(true, "Tüm verileriniz buluta başarıyla yedeklendi.")
+                    } else {
+                        onResult(false, "Bulut yedeklemesi başarısız oldu. İnternet bağlantınızı kontrol edin.")
+                    }
+                }
+            } finally {
+                _isSyncingCloud.value = false
+            }
+        }
+    }
+
+    private suspend fun performCloudBackup(userId: String): Boolean {
+        val txs = repository.allTransactions.first()
+        val savings = repository.allSavings.first()
+        val besList = repository.besPortfolios.first()
+        val allCats = repository.getCategoriesByType("INCOME").first() +
+            repository.getCategoriesByType("EXPENSE").first() +
+            repository.getCategoriesByType("SAVING").first()
+        val ppl = repository.allPersons.first()
+        val rulesJson = com.example.data.MonthlyExpectedPaymentRule.listToJsonString(preferenceManager.monthlyPaymentRules)
+
+        val data = mapOf(
+            "transactions" to txs,
+            "categories" to allCats,
+            "persons" to ppl,
+            "savings" to savings,
+            "besPortfolios" to besList,
+            "monthlyPaymentRulesJson" to rulesJson,
+            "updatedAt" to System.currentTimeMillis()
+        )
+
+        val success = CloudSyncManager.backupData(userId, data)
+        if (success) {
+            val now = System.currentTimeMillis()
+            preferenceManager.lastCloudSyncAt = now
+            _lastCloudSyncAt.value = now
+        }
+        return success
+    }
+
     private fun backupToCloudSilently() {
         val userId = preferenceManager.userId
-        if (userId.isBlank()) return
+        if (userId.isBlank() || userId == "offline_user") return
         if (!initCloud()) return
 
         viewModelScope.launch {
-            val txs = repository.allTransactions.first()
-            val savings = repository.allSavings.first()
-            val allCats = repository.getCategoriesByType("INCOME").first() + 
-                          repository.getCategoriesByType("EXPENSE").first() + 
-                          repository.getCategoriesByType("SAVING").first()
-            val ppl = repository.allPersons.first()
-
-            val data = mapOf(
-                "transactions" to txs,
-                "categories" to allCats,
-                "persons" to ppl,
-                "savings" to savings
-            )
-
-            CloudSyncManager.backupData(userId, data)
+            performCloudBackup(userId)
         }
     }
 
     private fun restoreFromCloudSilently(onComplete: (() -> Unit)? = null) {
         val userId = preferenceManager.userId
-        if (userId.isBlank()) return
-        if (!initCloud()) return
+        if (userId.isBlank() || userId == "offline_user") {
+            onComplete?.invoke()
+            return
+        }
+        if (!initCloud()) {
+            onComplete?.invoke()
+            return
+        }
 
         viewModelScope.launch {
             val data = CloudSyncManager.restoreData(userId)
@@ -937,6 +1005,36 @@ class BudgetViewModel(
                     }
 
                     repository.clearAndRestoreData(newTxs, newSavs, newCats, newPpl)
+
+                    val rawBes = data["besPortfolios"] as? List<Map<String, Any>> ?: emptyList()
+                    rawBes.forEach { b ->
+                        repository.insertOrUpdateBes(
+                            BesPortfolio(
+                                id = (b["id"] as? Number)?.toInt() ?: 0,
+                                holderName = b["holderName"] as? String ?: "BES",
+                                startDate = (b["startDate"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                                investment = (b["investment"] as? Number)?.toDouble() ?: 0.0,
+                                investmentReturn = (b["investmentReturn"] as? Number)?.toDouble() ?: 0.0,
+                                stateContribution = (b["stateContribution"] as? Number)?.toDouble() ?: 0.0,
+                                stateContributionReturn = (b["stateContributionReturn"] as? Number)?.toDouble() ?: 0.0,
+                                isRetired = (b["isRetired"] as? Boolean) ?: (b["retired"] as? Boolean) ?: false
+                            )
+                        )
+                    }
+
+                    val rawRulesJson = data["monthlyPaymentRulesJson"] as? String
+                    if (!rawRulesJson.isNullOrBlank()) {
+                        val restoredRules = com.example.data.MonthlyExpectedPaymentRule.listFromJsonString(rawRulesJson)
+                        if (restoredRules.isNotEmpty()) {
+                            preferenceManager.monthlyPaymentRules = restoredRules
+                            _monthlyPaymentRules.value = restoredRules
+                        }
+                    }
+
+                    val now = System.currentTimeMillis()
+                    preferenceManager.lastCloudSyncAt = now
+                    _lastCloudSyncAt.value = now
+
                     restoreCategoriesAndPeopleFromTransactions()
                 } catch (e: Exception) {
                     // ignore

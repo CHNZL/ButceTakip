@@ -18,7 +18,7 @@ class CloudBackupWorker(
         val prefManager = PreferenceManager(applicationContext)
         val userId = prefManager.userId
         
-        if (userId.isBlank()) {
+        if (userId.isBlank() || userId == "offline_user") {
             return Result.success()
         }
 
@@ -40,20 +40,26 @@ class CloudBackupWorker(
         try {
             val txs = repository.allTransactions.first()
             val savings = repository.allSavings.first()
+            val besList = repository.besPortfolios.first()
             val allCats = repository.getCategoriesByType("INCOME").first() + 
                           repository.getCategoriesByType("EXPENSE").first() + 
                           repository.getCategoriesByType("SAVING").first()
             val ppl = repository.allPersons.first()
+            val rulesJson = com.example.data.MonthlyExpectedPaymentRule.listToJsonString(prefManager.monthlyPaymentRules)
 
             val data = mapOf(
                 "transactions" to txs,
                 "categories" to allCats,
                 "persons" to ppl,
-                "savings" to savings
+                "savings" to savings,
+                "besPortfolios" to besList,
+                "monthlyPaymentRulesJson" to rulesJson,
+                "updatedAt" to System.currentTimeMillis()
             )
 
             val success = CloudSyncManager.backupData(userId, data)
             return if (success) {
+                prefManager.lastCloudSyncAt = System.currentTimeMillis()
                 Result.success()
             } else {
                 Result.retry()
