@@ -20,6 +20,7 @@ import com.example.ui.LoginScreen
 import androidx.activity.viewModels
 import com.example.viewmodel.AuthViewModel
 
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Build
 import android.Manifest
@@ -50,14 +51,6 @@ class MainActivity : ComponentActivity() {
     private val authViewModel: AuthViewModel by viewModels()
     private val checkUpdateTrigger = kotlinx.coroutines.flow.MutableStateFlow(0)
 
-    private val requestPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { isGranted: Boolean ->
-        if (isGranted) {
-            setupWorkManager()
-        }
-    }
-
     override fun onResume() {
         super.onResume()
         checkUpdateTrigger.value += 1
@@ -67,13 +60,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-                setupWorkManager()
-            } else {
-                requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        } else {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        ) {
             setupWorkManager()
         }
 
@@ -95,6 +84,23 @@ class MainActivity : ComponentActivity() {
             val isDarkTheme by viewModel.darkThemeEnabled.collectAsState()
             var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
             val trigger by checkUpdateTrigger.collectAsState()
+
+            val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission()
+            ) { _ ->
+                setupWorkManager()
+            }
+
+            LaunchedEffect(Unit) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
 
             LaunchedEffect(trigger) {
                 if (trigger > 0) {

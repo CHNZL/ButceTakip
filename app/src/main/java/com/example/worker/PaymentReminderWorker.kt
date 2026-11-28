@@ -142,8 +142,17 @@ class PaymentReminderWorker(
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
 
-        if (hasNotificationPermission(applicationContext)) {
-            NotificationManagerCompat.from(applicationContext).notify(1001, builder.build())
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(
+                applicationContext,
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            try {
+                NotificationManagerCompat.from(applicationContext).notify(1001, builder.build())
+            } catch (_: SecurityException) {
+                // Permission revoked at runtime
+            }
         }
     }
 
@@ -245,7 +254,19 @@ object MissingPaymentNotificationHelper {
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
 
-        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
-        return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        return try {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
+            true
+        } catch (_: SecurityException) {
+            false
+        }
     }
 }

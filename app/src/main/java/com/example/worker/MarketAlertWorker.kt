@@ -230,8 +230,17 @@ object MarketNotificationHelper {
             .setAutoCancel(true)
 
         val notifId = 3000 + (alarm.id.hashCode() and 0x7FFF)
-        NotificationManagerCompat.from(context).notify(notifId, builder.build())
-        return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        return try {
+            NotificationManagerCompat.from(context).notify(notifId, builder.build())
+            true
+        } catch (_: SecurityException) {
+            false
+        }
     }
 
     fun sendMarketSummaryNotification(
@@ -283,8 +292,17 @@ object MarketNotificationHelper {
             .setContentIntent(buildContentIntent(context))
             .setAutoCancel(true)
 
-        NotificationManagerCompat.from(context).notify(SUMMARY_NOTIFICATION_ID, builder.build())
-        return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        return try {
+            NotificationManagerCompat.from(context).notify(SUMMARY_NOTIFICATION_ID, builder.build())
+            true
+        } catch (_: SecurityException) {
+            false
+        }
     }
 }
 
