@@ -63,6 +63,7 @@ private fun monthlyCategoryIcon(name: String): ImageVector {
 fun HomeMissingPaymentsBanner(
     missingItems: List<MonthlyRuleChecklistItem>,
     onOpenPayments: () -> Unit,
+    onQuickEnterFirst: ((MonthlyRuleChecklistItem) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     if (missingItems.isEmpty()) return
@@ -70,15 +71,16 @@ fun HomeMissingPaymentsBanner(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val amber = if (isDark) CyberNeonOrange else Color(0xFFD97706)
     val preview = remember(missingItems) {
-        val names = missingItems.take(3).joinToString(" · ") { it.displayTitle }
-        if (missingItems.size > 3) "$names +${missingItems.size - 3}" else names
+        val names = missingItems.take(2).joinToString(" · ") { it.displayTitle }
+        if (missingItems.size > 2) "$names +${missingItems.size - 2}" else names
     }
+    val firstItem = missingItems.first()
 
     Surface(
         onClick = onOpenPayments,
-        shape = RoundedCornerShape(18.dp),
-        color = amber.copy(alpha = if (isDark) 0.13f else 0.08f),
-        border = BorderStroke(0.9.dp, amber.copy(alpha = 0.36f)),
+        shape = RoundedCornerShape(16.dp),
+        color = amber.copy(alpha = if (isDark) 0.16f else 0.11f),
+        border = BorderStroke(1.dp, amber.copy(alpha = if (isDark) 0.48f else 0.42f)),
         modifier = modifier
             .fillMaxWidth()
             .testTag("home_missing_payments_banner")
@@ -86,49 +88,67 @@ fun HomeMissingPaymentsBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(amber.copy(alpha = if (isDark) 0.22f else 0.14f)),
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(amber.copy(alpha = if (isDark) 0.25f else 0.18f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.EventBusy,
                     contentDescription = null,
                     tint = amber,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Bu Ay Girilmemiş ${missingItems.size} Düzenli Ödeme",
+                    text = "${missingItems.size} Düzenli Ödeme Eksik",
                     style = MaterialTheme.typography.titleSmall,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = amber,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(1.dp))
                 Text(
                     text = preview,
                     style = MaterialTheme.typography.bodySmall,
+                    fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
-            Icon(
-                imageVector = Icons.Rounded.ChevronRight,
-                contentDescription = "Ödemelere Git",
-                tint = amber,
-                modifier = Modifier.size(20.dp)
-            )
+            if (onQuickEnterFirst != null) {
+                Surface(
+                    onClick = { onQuickEnterFirst(firstItem) },
+                    shape = RoundedCornerShape(9.dp),
+                    color = amber,
+                    modifier = Modifier.testTag("home_missing_quick_enter_btn")
+                ) {
+                    Text(
+                        text = "+ Gir",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (isDark) Color(0xFF1F1202) else Color.White,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = "Ödemelere Git",
+                    tint = amber,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
         }
     }
 }

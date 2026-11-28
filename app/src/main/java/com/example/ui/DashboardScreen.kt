@@ -130,45 +130,61 @@ fun DashboardScreen(
             TopAppBar(
                 title = { 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            onClick = { showProfileMenu = true },
-                            shape = CircleShape,
-                            color = secondaryContainerColor,
-                            border = BorderStroke(
-                                width = 1.dp,
-                                color = if (isDark) Color(0xFF28354D) else Color(0xFFCBD5E1)
-                            ),
-                            modifier = Modifier
-                                .size(40.dp)
-                                .testTag("profile_avatar_button")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                val resolvedPicUrl = (authState as? com.example.viewmodel.AuthState.Authenticated)?.profilePictureUrl
-                                    ?: savedPicUrl.takeIf { it.isNotBlank() }
-                                if (resolvedPicUrl != null) {
-                                    AsyncImage(
-                                        model = resolvedPicUrl,
-                                        contentDescription = "Profil Menüsünü Aç",
-                                        modifier = Modifier.fillMaxSize().clip(CircleShape),
-                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                                    )
-                                } else {
-                                    val initialChar = when {
-                                        authState is com.example.viewmodel.AuthState.Authenticated ->
-                                            (authState as com.example.viewmodel.AuthState.Authenticated).userName
-                                        savedName != "Gizli Kullanici" -> savedName
-                                        currentUserId.isNotBlank() -> currentUserId
-                                        else -> "C"
-                                    }.trim().take(1).uppercase()
-                                    Text(
-                                        text = initialChar,
-                                        fontWeight = FontWeight.Bold,
-                                        color = onSecondaryContainerColor
-                                    )
+                        val isOnlineDot = (authState is com.example.viewmodel.AuthState.Authenticated) ||
+                            (currentUserId.isNotBlank() && currentUserId != "offline_user")
+                        Box(modifier = Modifier.size(40.dp)) {
+                            Surface(
+                                onClick = { showProfileMenu = true },
+                                shape = CircleShape,
+                                color = secondaryContainerColor,
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = if (isDark) Color(0xFF28354D) else Color(0xFFCBD5E1)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("profile_avatar_button")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    val resolvedPicUrl = (authState as? com.example.viewmodel.AuthState.Authenticated)?.profilePictureUrl
+                                        ?: savedPicUrl.takeIf { it.isNotBlank() }
+                                    if (resolvedPicUrl != null) {
+                                        AsyncImage(
+                                            model = resolvedPicUrl,
+                                            contentDescription = "Profil Menüsünü Aç",
+                                            modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                        )
+                                    } else {
+                                        val initialChar = when {
+                                            authState is com.example.viewmodel.AuthState.Authenticated ->
+                                                (authState as com.example.viewmodel.AuthState.Authenticated).userName
+                                            savedName != "Gizli Kullanici" -> savedName
+                                            currentUserId.isNotBlank() -> currentUserId
+                                            else -> "C"
+                                        }.trim().take(1).uppercase()
+                                        Text(
+                                            text = initialChar,
+                                            fontWeight = FontWeight.Bold,
+                                            color = onSecondaryContainerColor
+                                        )
+                                    }
                                 }
                             }
+                            if (isOnlineDot) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .size(11.dp)
+                                        .clip(CircleShape)
+                                        .background(mainBgColor)
+                                        .padding(1.8.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF10B981))
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             val greetingName = if (savedName != "Gizli Kullanici" && savedName.isNotBlank()) savedName.split(" ").first() else "Cihan"
                             Text(
@@ -365,7 +381,7 @@ fun DashboardScreen(
                     .take(4)
             }
             val recentActivity = remember(uiState.transactions) {
-                uiState.transactions.sortedByDescending { it.timestamp }.take(4)
+                uiState.transactions.sortedByDescending { it.timestamp }.take(5)
             }
 
             val cmIncome = remember(thisMonthTxs) {
@@ -447,10 +463,10 @@ fun DashboardScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 600.dp),
-                contentPadding = PaddingValues(top = 6.dp, bottom = 92.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(top = 2.dp, bottom = 88.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // 1. Compact Live Market Ticker Strip (tap to open full Market Sheet)
+                // 1. High-Contrast Live Market Terminal Strip (tap to open full Market Sheet)
                 item {
                     val activeMarketAlerts = marketPriceAlarms.count { it.isEnabled } + if (marketScheduleConfig.enabled) 1 else 0
                     HomeLiveTickerStrip(
@@ -460,11 +476,11 @@ fun DashboardScreen(
                         isFetching = isFetchingGold || isFetchingBank || isFetchingZiraat,
                         activeAlertsCount = activeMarketAlerts,
                         onOpenMarketSheet = { showMarketSheet = true },
-                        modifier = Modifier.padding(horizontal = 14.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp)
                     )
                 }
 
-                // 2. Private Wealth Executive Hero Card
+                // 2. Private Wealth Executive Metallic Hero Card
                 item {
                     HomeWealthHeroCard(
                         monthLabel = currentMonthLabel,
@@ -479,11 +495,11 @@ fun DashboardScreen(
                         onOpenIncomes = { selectedTab = 1 },
                         onOpenPayments = { selectedTab = 2 },
                         onOpenSavings = { selectedTab = 3 },
-                        modifier = Modifier.padding(horizontal = 14.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp)
                     )
                 }
 
-                // 3. Tactile Quick Command Row
+                // 3. High-Contrast Color-Coded Quick Entry Action Dock
                 item {
                     HomeQuickCommandRow(
                         onAddIncome = {
@@ -502,11 +518,11 @@ fun DashboardScreen(
                             showAddDialog = true
                         },
                         onOpenAnalytics = { selectedTab = 5 },
-                        modifier = Modifier.padding(horizontal = 14.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp)
                     )
                 }
 
-                // 3B. Missing Expected Monthly Payments Alert (only when missing items exist)
+                // 3B. Missing Expected Monthly Payments Alert with 1-Tap Quick Entry
                 val missingMonthlyNow = com.example.data.MonthlyPaymentEvaluator.getMissingDueNow(
                     rules = monthlyPaymentRules,
                     transactions = uiState.transactions
@@ -516,12 +532,20 @@ fun DashboardScreen(
                         HomeMissingPaymentsBanner(
                             missingItems = missingMonthlyNow,
                             onOpenPayments = { selectedTab = 2 },
-                            modifier = Modifier.padding(horizontal = 14.dp)
+                            onQuickEnterFirst = { item ->
+                                editingTransaction = null
+                                initialQuickType = TransactionType.EXPENSE
+                                initialSavingCategory = item.categoryName
+                                initialQuickAmount = item.suggestedAmount
+                                initialQuickPerson = item.suggestedPerson
+                                showAddDialog = true
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp)
                         )
                     }
                 }
 
-                // 4. Unified Action Bills Ledger with 1-Tap Pay
+                // 4. Action-Priority Bills Panel with Calendar Badges & 1-Tap Pay
                 item {
                     HomeActionBillsCard(
                         upcomingBills = upcoming,
@@ -529,11 +553,20 @@ fun DashboardScreen(
                         isBalanceHidden = isBalanceHidden,
                         onTogglePaid = { tx, isPaid -> viewModel.toggleTransactionPaid(tx, isPaid) },
                         onOpenAllPayments = { selectedTab = 2 },
-                        modifier = Modifier.padding(horizontal = 14.dp)
+                        onEditBill = { tx ->
+                            editingTransaction = tx
+                            showAddDialog = true
+                        },
+                        onAddExpense = {
+                            editingTransaction = null
+                            initialQuickType = TransactionType.EXPENSE
+                            showAddDialog = true
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp)
                     )
                 }
 
-                // 5. Family Financial Health: Savings Discipline & Live Portfolio
+                // 5. Equal-Height Bento Wealth Row: Savings Discipline & Live Portfolio
                 item {
                     HomeFamilyHealthRow(
                         savingRatioPct = investRatio,
@@ -543,29 +576,33 @@ fun DashboardScreen(
                         besTotal = besTotal,
                         isBalanceHidden = isBalanceHidden,
                         onOpenSavings = { selectedTab = 3 },
-                        modifier = Modifier.padding(horizontal = 14.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp)
                     )
                 }
 
-                // 6. Interactive 6-Month Cashflow Chart
+                // 6. Interactive 6-Month Cashflow Chart with 3-Column KPI Strip
                 item {
                     HomeInteractiveCashflowChart(
                         labels = recentLabels,
                         incomes = recentIncomes,
                         expenses = recentExpenses,
                         isBalanceHidden = isBalanceHidden,
-                        modifier = Modifier.padding(horizontal = 14.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp)
                     )
                 }
 
-                // 7. Unified Recent Transactions Ledger
+                // 7. Compact Recent Transactions Ledger with Tap-to-Edit
                 if (recentActivity.isNotEmpty()) {
                     item {
                         HomeRecentLedgerCard(
                             transactions = recentActivity,
                             isBalanceHidden = isBalanceHidden,
                             onOpenHistory = { selectedTab = 4 },
-                            modifier = Modifier.padding(horizontal = 14.dp)
+                            onEditTransaction = { tx ->
+                                editingTransaction = tx
+                                showAddDialog = true
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp)
                         )
                     }
                 }
