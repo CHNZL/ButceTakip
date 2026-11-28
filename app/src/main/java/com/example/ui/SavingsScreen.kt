@@ -2,30 +2,29 @@ package com.example.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.BankRate
@@ -35,7 +34,6 @@ import com.example.data.PreferenceManager
 import com.example.data.Transaction
 import com.example.data.TransactionType
 import com.example.ui.theme.*
-import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -49,13 +47,20 @@ data class SavingAssetSummary(
     val profitLossPercent: Double
 )
 
+private enum class SavingSortOption(val label: String) {
+    VALUE_DESC("En Değerli"),
+    PROFIT_TL_DESC("En Kârlı (₺)"),
+    PROFIT_PCT_DESC("En Yüksek (%)"),
+    NAME_ASC("Ada Göre")
+}
+
 fun getAssetIcon(category: String): ImageVector {
     val clean = category.lowercase(Locale("tr"))
     return when {
         clean.contains("altın") || clean.contains("altin") || clean.contains("24") || clean.contains("22") || clean.contains("bilezik") || clean.contains("xau") -> Icons.Rounded.Savings
         clean.contains("dolar") || clean.contains("usd") || clean.contains("$") -> Icons.Rounded.AttachMoney
         clean.contains("euro") || clean.contains("eur") || clean.contains("€") -> Icons.Rounded.Euro
-        clean.contains("borsa") || clean.contains("hisse") || clean.contains("stock") -> Icons.Rounded.ShowChart
+        clean.contains("borsa") || clean.contains("hisse") || clean.contains("stock") -> Icons.AutoMirrored.Rounded.ShowChart
         clean.contains("fon") -> Icons.Rounded.PieChart
         clean.contains("gümüş") || clean.contains("gumus") || clean.contains("xag") -> Icons.Rounded.Layers
         clean.contains("emeklilik") || clean.contains("bes") -> Icons.Rounded.Shield
@@ -63,7 +68,7 @@ fun getAssetIcon(category: String): ImageVector {
     }
 }
 
-private fun getAssetAccentColor(category: String, isDark: Boolean): Color {
+internal fun getAssetAccentColor(category: String, isDark: Boolean): Color {
     val clean = category.lowercase(Locale("tr"))
     return when {
         clean.contains("altın") || clean.contains("altin") || clean.contains("24") || clean.contains("22") || clean.contains("bilezik") || clean.contains("xau") ->
@@ -84,6 +89,19 @@ private fun getAssetAccentColor(category: String, isDark: Boolean): Color {
     }
 }
 
+private fun classifyAssetBucket(category: String): String {
+    val clean = category.lowercase(Locale("tr"))
+    return when {
+        clean.contains("altın") || clean.contains("altin") || clean.contains("24") || clean.contains("22") ||
+            clean.contains("14") || clean.contains("bilezik") || clean.contains("çeyrek") || clean.contains("ceyrek") ||
+            clean.contains("xau") || clean.contains("gümüş") || clean.contains("gumus") || clean.contains("xag") -> "Altın & Emtia"
+        clean.contains("dolar") || clean.contains("usd") || clean.contains("$") ||
+            clean.contains("euro") || clean.contains("eur") || clean.contains("€") ||
+            clean.contains("sterlin") || clean.contains("gbp") || clean.contains("döviz") -> "Döviz"
+        else -> "Yatırım"
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SavingsScreen(
@@ -101,13 +119,20 @@ fun SavingsScreen(
     onDeleteBes: ((BesPortfolio) -> Unit)? = null
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val haptic = LocalHapticFeedback.current
+    val gold = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706)
     val mint = if (isDark) CyberNeonMint else Color(0xFF059669)
-    val coral = if (isDark) CyberNeonCoral else Color(0xFFE11D48)
     val sky = if (isDark) CyberNeonCyan else Color(0xFF0284C7)
     val teal = if (isDark) Color(0xFF2DD4BF) else Color(0xFF0D9488)
-    val borderColor = if (isDark) CyberBorderStroke else Color(0xFFE2E8F0)
+    val indigo = if (isDark) CyberNeonPurple else Color(0xFF6366F1)
+    val borderColor = if (isDark) Color(0xFF222E44) else Color(0xFFCBD5E1)
+    val cardBg = if (isDark) Color(0xFF121826) else Color.White
 
     var isPortfolioHidden by remember { mutableStateOf(false) }
+    var isAnalyticsExpanded by remember { mutableStateOf(false) }
+    var selectedBucketFilter by remember { mutableStateOf("Tümü") }
+    var sortOption by remember { mutableStateOf(SavingSortOption.VALUE_DESC) }
+    var showSortMenu by remember { mutableStateOf(false) }
     var editingCategoryPrice by remember { mutableStateOf<String?>(null) }
     var newPriceText by remember { mutableStateOf("") }
     var showBesDialog by remember { mutableStateOf(false) }
@@ -141,19 +166,48 @@ fun SavingsScreen(
     val assetSummaries = portfolioSnapshot.assetSummaries
     val besCalculatedValues = portfolioSnapshot.besCalculatedValues
     val besTotalValue = portfolioSnapshot.besTotalValue
-    val besPaid = portfolioSnapshot.besPaid
     val totalCurrentValue = portfolioSnapshot.totalCurrentValue
     val totalPaidAll = portfolioSnapshot.totalPaidAll
     val totalProfitLoss = portfolioSnapshot.totalProfitLoss
     val totalProfitLossPercent = portfolioSnapshot.totalProfitLossPercent
-    val isTotalProfit = totalProfitLoss >= 0.0
 
     val currencyFormat = remember {
         com.example.util.FormatUtil.getCurrencyFormat().apply { maximumFractionDigits = 0 }
     }
     val dateFormat = remember { SimpleDateFormat("dd MMM yyyy", Locale("tr", "TR")) }
+    val shortMonthSdf = remember { SimpleDateFormat("MMM", Locale("tr", "TR")) }
 
-    // Real proportional allocation bar segments
+    // This Month Savings Added + 6-Month Contribution Trend
+    val thisMonthSaved = remember(savingTransactions) {
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val start = cal.timeInMillis
+        val end = (cal.clone() as Calendar).apply { add(Calendar.MONTH, 1) }.timeInMillis
+        savingTransactions.filter { it.timestamp in start until end }.sumOf { it.amount }
+    }
+
+    val sixMonthSavingsSeries = remember(savingTransactions) {
+        (5 downTo 0).map { offset ->
+            val c = Calendar.getInstance().apply {
+                add(Calendar.MONTH, -offset)
+                set(Calendar.DAY_OF_MONTH, 1)
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            val st = c.timeInMillis
+            val en = (c.clone() as Calendar).apply { add(Calendar.MONTH, 1) }.timeInMillis
+            val sum = savingTransactions.filter { it.timestamp in st until en }.sumOf { it.amount }
+            shortMonthSdf.format(Date(st)) to sum
+        }
+    }
+
     val allocationSegments = remember(assetSummaries, besTotalValue, isDark) {
         buildList {
             assetSummaries.filter { it.currentValue > 0.0 }.forEach {
@@ -165,6 +219,63 @@ fun SavingsScreen(
         }.sortedByDescending { it.second }.take(5)
     }
 
+    val bucketBreakdown = remember(assetSummaries, besTotalValue, gold, mint, indigo, teal) {
+        val buckets = linkedMapOf<String, Double>()
+        assetSummaries.forEach { s ->
+            val b = classifyAssetBucket(s.category)
+            buckets[b] = (buckets[b] ?: 0.0) + s.currentValue
+        }
+        if (besTotalValue > 0.0) {
+            buckets["BES"] = (buckets["BES"] ?: 0.0) + besTotalValue
+        }
+        buckets.entries
+            .filter { it.value > 0.0 }
+            .sortedByDescending { it.value }
+            .map { (name, value) ->
+                val color = when (name) {
+                    "Altın & Emtia" -> gold
+                    "Döviz" -> mint
+                    "BES" -> teal
+                    else -> indigo
+                }
+                Triple(name, value, color)
+            }
+    }
+
+    val bestPerformer = remember(assetSummaries) {
+        assetSummaries.filter { it.totalPaid > 0.0 }.maxByOrNull { it.profitLossPercent }
+    }
+
+    val availableFilterPills = remember(assetSummaries, besCalculatedValues, gold, mint, indigo, teal, sky) {
+        val goldCount = assetSummaries.count { classifyAssetBucket(it.category) == "Altın & Emtia" }
+        val fxCount = assetSummaries.count { classifyAssetBucket(it.category) == "Döviz" }
+        val invCount = assetSummaries.count { classifyAssetBucket(it.category) == "Yatırım" }
+        val besCount = besCalculatedValues.size
+        buildList {
+            add(Triple("Tümü", assetSummaries.size + besCount, sky))
+            if (goldCount > 0) add(Triple("Altın & Emtia", goldCount, gold))
+            if (fxCount > 0) add(Triple("Döviz", fxCount, mint))
+            if (invCount > 0) add(Triple("Yatırım", invCount, indigo))
+            if (besCount > 0) add(Triple("BES", besCount, teal))
+        }
+    }
+
+    val displayedAssets = remember(assetSummaries, selectedBucketFilter, sortOption) {
+        val filtered = when (selectedBucketFilter) {
+            "Tümü" -> assetSummaries
+            "BES" -> emptyList()
+            else -> assetSummaries.filter { classifyAssetBucket(it.category) == selectedBucketFilter }
+        }
+        when (sortOption) {
+            SavingSortOption.VALUE_DESC -> filtered.sortedByDescending { it.currentValue }
+            SavingSortOption.PROFIT_TL_DESC -> filtered.sortedByDescending { it.profitLoss }
+            SavingSortOption.PROFIT_PCT_DESC -> filtered.sortedByDescending { it.profitLossPercent }
+            SavingSortOption.NAME_ASC -> filtered.sortedBy { it.category.lowercase(Locale("tr")) }
+        }
+    }
+
+    val showBesSection = selectedBucketFilter == "Tümü" || selectedBucketFilter == "BES"
+
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -173,243 +284,232 @@ fun SavingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 600.dp)
-                .padding(horizontal = 14.dp)
+                .padding(horizontal = 12.dp)
                 .testTag("savings_screen_root"),
-            contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(top = 4.dp, bottom = 92.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // 1. EXECUTIVE PORTFOLIO HERO CARD (100% REAL ALLOCATION BAR)
+            // 1. EXECUTIVE PRIVATE WEALTH HERO CARD
             item(key = "portfolio_hero") {
-                val pnlColor = if (isTotalProfit) mint else coral
-                Surface(
+                PortfolioExecutiveHeroCard(
+                    totalCurrentValue = totalCurrentValue,
+                    totalPaidAll = totalPaidAll,
+                    totalProfitLoss = totalProfitLoss,
+                    totalProfitLossPercent = totalProfitLossPercent,
+                    thisMonthSaved = thisMonthSaved,
+                    totalItemCount = assetSummaries.size + besPortfolios.size,
+                    allocationSegments = allocationSegments,
+                    isHidden = isPortfolioHidden,
+                    onToggleVisibility = { isPortfolioHidden = !isPortfolioHidden },
+                    currencyFormat = currencyFormat
+                )
+            }
+
+            // 2. WEALTH COMMAND BAR (+ Birikim Ekle | + BES Ekle | Sırala)
+            item(key = "portfolio_command_bar") {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.8.dp, borderColor),
-                    shadowElevation = if (isDark) 0.dp else 1.5.dp
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
+                    Surface(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onAddSaving(null)
+                        },
+                        shape = RoundedCornerShape(13.dp),
+                        color = gold,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.linearGradient(
-                                    colors = if (isDark) {
-                                        listOf(Color(0xFF101D24), MaterialTheme.colorScheme.surface)
-                                    } else {
-                                        listOf(mint.copy(alpha = 0.06f), Color.White)
-                                    }
-                                )
-                            )
-                            .padding(18.dp)
+                            .weight(1f)
+                            .height(42.dp)
+                            .testTag("add_new_asset_btn")
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "TOPLAM PORTFÖY DEĞERİ",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        letterSpacing = 0.8.sp,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                IconButton(
-                                    onClick = { isPortfolioHidden = !isPortfolioHidden },
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .testTag("portfolio_visibility_toggle")
-                                ) {
-                                    Icon(
-                                        imageVector = if (isPortfolioHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                        contentDescription = "Portföy Tutarını Gizle veya Göster",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-
-                            if (totalPaidAll > 0.0) {
-                                Surface(
-                                    shape = RoundedCornerShape(9.dp),
-                                    color = pnlColor.copy(alpha = if (isDark) 0.16f else 0.11f)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isTotalProfit) Icons.Rounded.TrendingUp else Icons.Rounded.TrendingDown,
-                                            contentDescription = null,
-                                            tint = pnlColor,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Text(
-                                            text = "${if (isTotalProfit) "+" else ""}${String.format(Locale.US, "%.1f", totalProfitLossPercent)}%",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontFamily = JetBrainsMonoFamily,
-                                                fontFeatureSettings = "tnum"
-                                            ),
-                                            fontWeight = FontWeight.Bold,
-                                            color = pnlColor
-                                        )
-                                    }
-                                }
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Birikim Ekle",
+                                tint = Color(0xFF1A1204),
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Birikim Ekle",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFF1A1204),
+                                softWrap = false,
+                                maxLines = 1
+                            )
                         }
+                    }
 
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        Text(
-                            text = if (isPortfolioHidden) "•••••• ₺" else currencyFormat.format(totalCurrentValue),
-                            style = TabularHeroStyle,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-
-                        // Real Asset Allocation Proportion Bar
-                        if (allocationSegments.isNotEmpty() && totalCurrentValue > 0.0) {
-                            Spacer(modifier = Modifier.height(14.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(7.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                val segSum = allocationSegments.sumOf { it.second }.coerceAtLeast(1.0)
-                                allocationSegments.forEach { (_, value, color) ->
-                                    val weight = (value / segSum).toFloat().coerceAtLeast(0.03f)
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(weight)
-                                            .fillMaxHeight()
-                                            .clip(CircleShape)
-                                            .background(color)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                allocationSegments.take(3).forEach { (name, value, color) ->
-                                    val share = ((value / totalCurrentValue) * 100).toInt()
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(color)
-                                        )
-                                        Text(
-                                            text = "$name %$share",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-                        HorizontalDivider(thickness = 0.7.dp, color = borderColor.copy(alpha = 0.8f))
-                        Spacer(modifier = Modifier.height(12.dp))
-
+                    Surface(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            editingBes = null
+                            showBesDialog = true
+                        },
+                        shape = RoundedCornerShape(13.dp),
+                        color = teal.copy(alpha = if (isDark) 0.16f else 0.11f),
+                        border = BorderStroke(0.9.dp, teal.copy(alpha = 0.42f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .testTag("add_bes_button")
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
                         ) {
-                            PortfolioStatCell(
-                                label = "Maliyet",
-                                value = if (isPortfolioHidden) "••••" else currencyFormat.format(totalPaidAll),
-                                accent = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f)
+                            Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = "BES Ekle",
+                                tint = teal,
+                                modifier = Modifier.size(16.dp)
                             )
-                            Box(
-                                modifier = Modifier
-                                    .height(28.dp)
-                                    .width(0.8.dp)
-                                    .background(borderColor)
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "BES Ekle",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = teal,
+                                softWrap = false,
+                                maxLines = 1
                             )
-                            PortfolioStatCell(
-                                label = "Net Kâr / Zarar",
-                                value = if (isPortfolioHidden) "••••" else "${if (isTotalProfit) "+" else ""}${currencyFormat.format(totalProfitLoss)}",
-                                accent = pnlColor,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .height(28.dp)
-                                    .width(0.8.dp)
-                                    .background(borderColor)
-                            )
-                            PortfolioStatCell(
-                                label = "Varlık",
-                                value = "${assetSummaries.size + besPortfolios.size} kalem",
-                                accent = sky,
-                                modifier = Modifier.weight(1f)
-                            )
+                        }
+                    }
+
+                    Box {
+                        Surface(
+                            onClick = { showSortMenu = true },
+                            shape = RoundedCornerShape(13.dp),
+                            color = if (sortOption != SavingSortOption.VALUE_DESC) sky.copy(alpha = 0.16f) else cardBg,
+                            border = BorderStroke(0.9.dp, if (sortOption != SavingSortOption.VALUE_DESC) sky.copy(alpha = 0.45f) else borderColor),
+                            modifier = Modifier
+                                .size(42.dp)
+                                .testTag("savings_sort_btn")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SwapVert,
+                                    contentDescription = "Varlıkları Sırala",
+                                    tint = if (sortOption != SavingSortOption.VALUE_DESC) sky else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = showSortMenu,
+                            onDismissRequest = { showSortMenu = false }
+                        ) {
+                            SavingSortOption.entries.forEach { option ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = option.label,
+                                            fontWeight = if (sortOption == option) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (sortOption == option) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
+                                    trailingIcon = if (sortOption == option) {
+                                        { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) }
+                                    } else null,
+                                    onClick = {
+                                        sortOption = option
+                                        showSortMenu = false
+                                    }
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // 2. VARLIK PORTFÖYÜ SECTION
-            item(key = "section_assets") {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 6.dp, end = 2.dp, bottom = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+            // 3. COLLAPSIBLE PORTFOLIO ANALYTICS DECK
+            if (bucketBreakdown.isNotEmpty() || sixMonthSavingsSeries.any { it.second > 0.0 }) {
+                item(key = "portfolio_analytics") {
+                    PortfolioAnalyticsDeckCard(
+                        bucketBreakdown = bucketBreakdown,
+                        totalPortfolioValue = totalCurrentValue,
+                        bestPerformer = bestPerformer,
+                        sixMonthSavingsSeries = sixMonthSavingsSeries,
+                        isHidden = isPortfolioHidden,
+                        isExpanded = isAnalyticsExpanded,
+                        onToggleExpanded = { isAnalyticsExpanded = !isAnalyticsExpanded },
+                        currencyFormat = currencyFormat
+                    )
+                }
+            }
+
+            // 4. ASSET CLASS FILTER PILLS (shown when 2+ classes exist)
+            if (availableFilterPills.size >= 3) {
+                item(key = "portfolio_filters") {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        Text(
-                            text = "VARLIK PORTFÖYÜ (${assetSummaries.size})",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.9.sp
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Surface(
-                            onClick = { onAddSaving(null) },
-                            shape = RoundedCornerShape(9.dp),
-                            color = mint.copy(alpha = if (isDark) 0.16f else 0.11f),
-                            modifier = Modifier.testTag("add_new_asset_btn")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        items(availableFilterPills, key = { it.first }) { (key, count, pillAccent) ->
+                            val isSelected = selectedBucketFilter == key
+                            Surface(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selectedBucketFilter = key
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) pillAccent.copy(alpha = if (isDark) 0.22f else 0.15f) else cardBg,
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.1.dp else 0.8.dp,
+                                    color = if (isSelected) pillAccent else borderColor
+                                ),
+                                modifier = Modifier.testTag("savings_filter_$key")
                             ) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, tint = mint, modifier = Modifier.size(14.dp))
-                                Text(
-                                    text = "Birikim Ekle",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = mint
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = key,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) pillAccent else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = if (isSelected) pillAccent.copy(alpha = 0.22f)
+                                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                    ) {
+                                        Text(
+                                            text = count.toString(),
+                                            fontFamily = JetBrainsMonoFamily,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isSelected) pillAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
+                }
+            }
 
-                    if (assetSummaries.isEmpty()) {
-                        SettingsGroupCard {
+            // 5. VARLIK PORTFÖYÜ LEDGER CARD
+            if (selectedBucketFilter != "BES") {
+                item(key = "section_assets") {
+                    if (displayedAssets.isEmpty()) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            color = cardBg,
+                            border = BorderStroke(0.9.dp, borderColor)
+                        ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -421,13 +521,13 @@ fun SavingsScreen(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(mint.copy(alpha = if (isDark) 0.16f else 0.11f)),
+                                        .background(gold.copy(alpha = if (isDark) 0.16f else 0.11f)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Savings,
                                         contentDescription = null,
-                                        tint = mint,
+                                        tint = gold,
                                         modifier = Modifier.size(24.dp)
                                     )
                                 }
@@ -438,7 +538,7 @@ fun SavingsScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Altın, döviz, hisse veya fon birikimlerinizi ekleyerek canlı piyasa değerini anlık takip edin.",
+                                    text = "Altın, döviz, hisse veya fon birikimlerini ekleyerek canlı piyasa değerini ve net kârını takip et.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center
@@ -446,142 +546,46 @@ fun SavingsScreen(
                             }
                         }
                     } else {
-                        SettingsGroupCard {
-                            assetSummaries.forEachIndexed { index, summary ->
-                                val weightPct = if (totalCurrentValue > 0.0) {
-                                    ((summary.currentValue / totalCurrentValue) * 100).toInt()
-                                } else 0
-                                AssetVaultRow(
-                                    summary = summary,
-                                    weightPct = weightPct,
-                                    currencyFormat = currencyFormat,
-                                    preferenceManager = preferenceManager,
-                                    isHidden = isPortfolioHidden,
-                                    onQuickAdd = { onAddSaving(summary.category) },
-                                    onEditPrice = {
-                                        editingCategoryPrice = summary.category
-                                        newPriceText = if (summary.currentUnitPrice > 0.0) {
-                                            com.example.util.formatDoubleForInput(summary.currentUnitPrice)
-                                        } else ""
-                                    },
-                                    onClick = { selectedCategoryForDetails = summary.category }
-                                )
-                                if (index != assetSummaries.lastIndex) {
-                                    SettingsInsetDivider()
-                                }
-                            }
-                        }
+                        AssetPortfolioLedgerCard(
+                            assetSummaries = displayedAssets,
+                            totalPortfolioValue = totalCurrentValue,
+                            goldPrices = goldPrices,
+                            bankRates = bankRates,
+                            ziraatRates = ziraatRates,
+                            preferenceManager = preferenceManager,
+                            currencyFormat = currencyFormat,
+                            isHidden = isPortfolioHidden,
+                            onQuickAdd = { cat -> onAddSaving(cat) },
+                            onEditPrice = { summary ->
+                                editingCategoryPrice = summary.category
+                                newPriceText = if (summary.currentUnitPrice > 0.0) {
+                                    com.example.util.formatDoubleForInput(summary.currentUnitPrice)
+                                } else ""
+                            },
+                            onOpenDetails = { cat -> selectedCategoryForDetails = cat }
+                        )
                     }
                 }
             }
 
-            // 3. BİREYSEL EMEKLİLİK (BES) SECTION
-            item(key = "section_bes") {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 6.dp, end = 2.dp, bottom = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "BİREYSEL EMEKLİLİK (BES)",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.9.sp
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Surface(
-                            onClick = {
-                                editingBes = null
-                                showBesDialog = true
-                            },
-                            shape = RoundedCornerShape(9.dp),
-                            color = teal.copy(alpha = if (isDark) 0.16f else 0.11f),
-                            modifier = Modifier.testTag("add_bes_button")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, tint = teal, modifier = Modifier.size(14.dp))
-                                Text(
-                                    text = "BES Ekle",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = teal
-                                )
-                            }
-                        }
-                    }
-
-                    if (besCalculatedValues.isEmpty()) {
-                        SettingsGroupCard {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        editingBes = null
-                                        showBesDialog = true
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(teal.copy(alpha = if (isDark) 0.16f else 0.11f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Rounded.Shield, contentDescription = null, tint = teal, modifier = Modifier.size(20.dp))
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "BES Portföyü Takip Et",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "Devlet katkısı hak ediş oranıyla net emeklilik değerini hesapla",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                                )
-                            }
-                        }
-                    } else {
-                        SettingsGroupCard {
-                            besCalculatedValues.forEachIndexed { index, (bes, totalVal, paid) ->
-                                BesVaultRow(
-                                    besPortfolio = bes,
-                                    besTotalValue = totalVal,
-                                    besPaid = paid,
-                                    currencyFormat = currencyFormat,
-                                    isHidden = isPortfolioHidden,
-                                    onEdit = {
-                                        editingBes = bes
-                                        showBesDialog = true
-                                    },
-                                    onDelete = { pendingDeleteBes = bes }
-                                )
-                                if (index != besCalculatedValues.lastIndex) {
-                                    SettingsInsetDivider()
-                                }
-                            }
-                        }
-                    }
+            // 6. BİREYSEL EMEKLİLİK (BES) LEDGER CARD
+            if (showBesSection) {
+                item(key = "section_bes") {
+                    BesPortfolioLedgerCard(
+                        besCalculatedValues = besCalculatedValues,
+                        besTotalValue = besTotalValue,
+                        currencyFormat = currencyFormat,
+                        isHidden = isPortfolioHidden,
+                        onAddBes = {
+                            editingBes = null
+                            showBesDialog = true
+                        },
+                        onEditBes = { bes ->
+                            editingBes = bes
+                            showBesDialog = true
+                        },
+                        onDeleteBes = { bes -> pendingDeleteBes = bes }
+                    )
                 }
             }
         }
@@ -685,564 +689,6 @@ fun SavingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { editingCategoryPrice = null }) { Text("İptal") }
-            }
-        )
-    }
-}
-
-@Composable
-private fun PortfolioStatCell(
-    label: String,
-    value: String,
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier.padding(horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleSmall.copy(
-                fontFamily = JetBrainsMonoFamily,
-                fontFeatureSettings = "tnum"
-            ),
-            fontWeight = FontWeight.Bold,
-            color = accent,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-private fun AssetVaultRow(
-    summary: SavingAssetSummary,
-    weightPct: Int,
-    currencyFormat: NumberFormat,
-    preferenceManager: PreferenceManager?,
-    isHidden: Boolean,
-    onQuickAdd: () -> Unit,
-    onEditPrice: () -> Unit,
-    onClick: () -> Unit
-) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val accent = getAssetAccentColor(summary.category, isDark)
-    val mint = if (isDark) CyberNeonMint else Color(0xFF059669)
-    val coral = if (isDark) CyberNeonCoral else Color(0xFFE11D48)
-    val isProfit = summary.profitLoss >= 0.0
-    val pnlColor = if (isProfit) mint else coral
-
-    val isGram = summary.category.lowercase().let {
-        it.contains("bilezik") || it.contains("altın") || it.contains("altin") || it.contains("gümüş") || it.contains("gumus")
-    }
-    val unitLabel = if (isGram) "gr" else "adet"
-    val rateUnitStr = if (isGram) "₺/g" else "₺"
-    val editable = isEditableCategory(summary.category, preferenceManager)
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 13.dp)
-            .testTag("asset_summary_card_${summary.category}")
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(accent.copy(alpha = if (isDark) 0.16f else 0.11f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = getAssetIcon(summary.category),
-                    contentDescription = summary.category,
-                    tint = accent,
-                    modifier = Modifier.size(21.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = summary.category,
-                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (weightPct > 0) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-                        ) {
-                            Text(
-                                text = "%$weightPct",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = JetBrainsMonoFamily,
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "${com.example.util.FormatUtil.getNumberFormat(2).format(summary.totalQuantity)} $unitLabel · ${com.example.util.FormatUtil.getNumberFormat(1).format(summary.currentUnitPrice)} $rateUnitStr",
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = JetBrainsMonoFamily,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = if (isHidden) "••••" else currencyFormat.format(summary.currentValue),
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontFamily = JetBrainsMonoFamily,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    softWrap = false,
-                    maxLines = 1
-                )
-                Spacer(modifier = Modifier.height(3.dp))
-                Surface(
-                    shape = RoundedCornerShape(7.dp),
-                    color = pnlColor.copy(alpha = if (isDark) 0.16f else 0.11f)
-                ) {
-                    Text(
-                        text = if (isHidden) "••%" else "${if (isProfit) "+" else ""}${String.format(Locale.US, "%.1f", summary.profitLossPercent)}%",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = JetBrainsMonoFamily,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = pnlColor,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(9.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = if (isHidden) "Kâr/Zarar: ••••" else "Kâr/Zarar: ${if (isProfit) "+" else ""}${currencyFormat.format(summary.profitLoss)}",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = JetBrainsMonoFamily,
-                    fontFeatureSettings = "tnum"
-                ),
-                color = pnlColor
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (editable) {
-                    Surface(
-                        onClick = onEditPrice,
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        modifier = Modifier.testTag("custom_price_edit_btn_${summary.category}")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Rounded.Edit, contentDescription = "Fiyat Güncelle", modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("Fiyat", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-                Surface(
-                    onClick = onQuickAdd,
-                    shape = RoundedCornerShape(8.dp),
-                    color = accent.copy(alpha = if (isDark) 0.16f else 0.11f),
-                    modifier = Modifier.testTag("quick_add_btn_${summary.category}")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "${summary.category} Ekle", modifier = Modifier.size(13.dp), tint = accent)
-                        Text("Alım", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = accent)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BesVaultRow(
-    besPortfolio: BesPortfolio,
-    besTotalValue: Double,
-    besPaid: Double,
-    currencyFormat: NumberFormat,
-    isHidden: Boolean,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val teal = if (isDark) Color(0xFF2DD4BF) else Color(0xFF0D9488)
-    val mint = if (isDark) CyberNeonMint else Color(0xFF059669)
-    val coral = if (isDark) CyberNeonCoral else Color(0xFFE11D48)
-
-    val profit = besTotalValue - besPaid
-    val profitPct = if (besPaid > 0) (profit / besPaid) * 100.0 else 0.0
-    val isProfit = profit >= 0.0
-    val pnlColor = if (isProfit) mint else coral
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onEdit)
-            .padding(horizontal = 14.dp, vertical = 13.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(teal.copy(alpha = if (isDark) 0.16f else 0.11f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.Shield, contentDescription = "BES", tint = teal, modifier = Modifier.size(21.dp))
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = besPortfolio.holderName.ifBlank { "Bireysel Emeklilik (BES)" },
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "Yatırılan: ${if (isHidden) "••••" else currencyFormat.format(besPaid)}",
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = if (isHidden) "••••" else currencyFormat.format(besTotalValue),
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontFamily = JetBrainsMonoFamily,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Surface(
-                    shape = RoundedCornerShape(7.dp),
-                    color = pnlColor.copy(alpha = if (isDark) 0.16f else 0.11f)
-                ) {
-                    Text(
-                        text = if (isHidden) "••%" else "${if (isProfit) "+" else ""}${String.format(Locale.US, "%.1f", profitPct)}%",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = JetBrainsMonoFamily,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = pnlColor,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Devlet Katkısı Dahil · ${if (isHidden) "••••" else "${if (isProfit) "+" else ""}${currencyFormat.format(profit)}"}",
-                style = MaterialTheme.typography.labelSmall,
-                color = pnlColor
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Rounded.Edit, contentDescription = "BES Düzenle", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                }
-                IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "BES Sil", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun AssetTransactionsSheet(
-    category: String,
-    summary: SavingAssetSummary?,
-    transactions: List<Transaction>,
-    goldPrices: List<GoldPrice>,
-    bankRates: List<BankRate>,
-    ziraatRates: List<BankRate>,
-    preferenceManager: PreferenceManager?,
-    dateFormat: SimpleDateFormat,
-    currencyFormat: NumberFormat,
-    onDismiss: () -> Unit,
-    onAddTransaction: (String) -> Unit,
-    onDeleteTransaction: (Int) -> Unit
-) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val accent = getAssetAccentColor(category, isDark)
-    val mint = if (isDark) CyberNeonMint else Color(0xFF059669)
-    val coral = if (isDark) CyberNeonCoral else Color(0xFFE11D48)
-    val borderColor = if (isDark) CyberBorderStroke else Color(0xFFE2E8F0)
-
-    var pendingDeleteId by remember { mutableStateOf<Int?>(null) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp)
-                .padding(bottom = 22.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(accent.copy(alpha = if (isDark) 0.16f else 0.11f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(getAssetIcon(category), contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
-                    }
-                    Column {
-                        Text(
-                            text = category,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${transactions.size} alım kaydı",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                Button(
-                    onClick = { onAddTransaction(category) },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = accent,
-                        contentColor = if (isDark) Color(0xFF041310) else Color.White
-                    ),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Ekle", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                }
-            }
-
-            if (summary != null) {
-                val isProfit = summary.profitLoss >= 0.0
-                val pnlColor = if (isProfit) mint else coral
-                val unit = if (category.lowercase().let { it.contains("bilezik") || it.contains("altın") || it.contains("altin") || it.contains("gümüş") }) "gr" else "adet"
-                SettingsGroupCard {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        PortfolioStatCell("Güncel Değer", currencyFormat.format(summary.currentValue), MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-                        Box(modifier = Modifier.height(26.dp).width(0.8.dp).background(borderColor))
-                        PortfolioStatCell("Toplam Miktar", "${com.example.util.FormatUtil.getNumberFormat(2).format(summary.totalQuantity)} $unit", accent, Modifier.weight(1f))
-                        Box(modifier = Modifier.height(26.dp).width(0.8.dp).background(borderColor))
-                        PortfolioStatCell("Kâr / Zarar", "${if (isProfit) "+" else ""}${currencyFormat.format(summary.profitLoss)}", pnlColor, Modifier.weight(1f))
-                    }
-                }
-            }
-
-            if (transactions.isEmpty()) {
-                SettingsGroupCard {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("Bu varlığa ait kayıt bulunmuyor.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            } else {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.8.dp, borderColor),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 360.dp)
-                ) {
-                    LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                        items(transactions, key = { it.id }) { tx ->
-                            val livePrice = resolveCurrentUnitPrice(tx.category, goldPrices, bankRates, preferenceManager, ziraatRates)
-                            val rate = livePrice ?: tx.unitPrice ?: 0.0
-                            val qty = tx.quantity ?: 0.0
-                            val currentVal = qty * rate
-                            val pnl = currentVal - tx.amount
-                            val isProfit = pnl >= 0.0
-                            val pnlColor = if (isProfit) mint else coral
-                            val unit = if (tx.category.lowercase().let { it.contains("bilezik") || it.contains("altın") || it.contains("altin") || it.contains("gümüş") }) "gr" else "ad"
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${com.example.util.FormatUtil.getNumberFormat(2).format(qty)} $unit @ ${com.example.util.FormatUtil.getNumberFormat(1).format(tx.unitPrice ?: 0.0)} ₺",
-                                        style = MaterialTheme.typography.titleSmall.copy(
-                                            fontFamily = JetBrainsMonoFamily,
-                                            fontFeatureSettings = "tnum"
-                                        ),
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = "${dateFormat.format(Date(tx.timestamp))} · Maliyet ${currencyFormat.format(tx.amount)}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        text = currencyFormat.format(currentVal),
-                                        style = MaterialTheme.typography.titleSmall.copy(
-                                            fontFamily = JetBrainsMonoFamily,
-                                            fontFeatureSettings = "tnum"
-                                        ),
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "${if (isProfit) "+" else ""}${currencyFormat.format(pnl)}",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = JetBrainsMonoFamily,
-                                            fontFeatureSettings = "tnum"
-                                        ),
-                                        fontWeight = FontWeight.Bold,
-                                        color = pnlColor
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(6.dp))
-                                IconButton(
-                                    onClick = { pendingDeleteId = tx.id },
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .testTag("delete_saving_tx_btn_${tx.id}")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = "Kayıt Sil",
-                                        tint = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                            if (tx.id != transactions.lastOrNull()?.id) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 14.dp),
-                                    thickness = 0.6.dp,
-                                    color = borderColor.copy(alpha = 0.7f)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (pendingDeleteId != null) {
-        val idToDelete = pendingDeleteId!!
-        AlertDialog(
-            onDismissRequest = { pendingDeleteId = null },
-            title = { Text("Birikim Kaydı Silinsin Mi?", fontWeight = FontWeight.Bold) },
-            text = { Text("Bu birikim alım kaydı portföyden kalıcı olarak kaldırılacak.") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onDeleteTransaction(idToDelete)
-                        pendingDeleteId = null
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) { Text("Sil") }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteId = null }) { Text("İptal") }
             }
         )
     }
