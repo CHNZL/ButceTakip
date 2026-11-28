@@ -120,51 +120,32 @@ fun SavingsScreen(
             .sortedByDescending { it.timestamp }
     }
 
-    val assetSummaries = remember(savingTransactions, goldPrices, bankRates, ziraatRates, customPricesTrigger) {
-        savingTransactions.groupBy { it.category }.map { (category, txList) ->
-            val totalQuantity = txList.sumOf { it.quantity ?: 0.0 }
-            val totalPaid = txList.sumOf { it.amount }
-            val livePrice = resolveCurrentUnitPrice(category, goldPrices, bankRates, preferenceManager, ziraatRates)
-            val latestPurchasePrice = txList.maxByOrNull { it.timestamp }?.unitPrice ?: 0.0
-            val currentUnitPrice = livePrice ?: latestPurchasePrice
-            val currentValue = totalQuantity * currentUnitPrice
-            val profitLoss = currentValue - totalPaid
-            val profitLossPercent = if (totalPaid > 0.0) (profitLoss / totalPaid) * 100.0 else 0.0
-
-            SavingAssetSummary(
-                category = category,
-                totalQuantity = totalQuantity,
-                totalPaid = totalPaid,
-                currentUnitPrice = currentUnitPrice,
-                currentValue = currentValue,
-                profitLoss = profitLoss,
-                profitLossPercent = profitLossPercent
-            )
-        }.sortedByDescending { it.currentValue }
+    val portfolioSnapshot = remember(
+        transactions,
+        besPortfolios,
+        goldPrices,
+        bankRates,
+        ziraatRates,
+        customPricesTrigger
+    ) {
+        calculatePortfolioSnapshot(
+            transactions = transactions,
+            besPortfolios = besPortfolios,
+            goldPrices = goldPrices,
+            bankRates = bankRates,
+            ziraatRates = ziraatRates,
+            preferenceManager = preferenceManager
+        )
     }
 
-    val besCalculatedValues = remember(besPortfolios) {
-        besPortfolios.map { bes ->
-            val years = (System.currentTimeMillis() - bes.startDate) / (1000L * 60 * 60 * 24 * 365)
-            val stateVesting = if (bes.isRetired) 1.0 else {
-                when {
-                    years < 3 -> 0.0
-                    years < 6 -> 0.15
-                    years < 10 -> 0.35
-                    else -> 0.60
-                }
-            }
-            val totalVal = bes.investment + bes.investmentReturn + (bes.stateContribution + bes.stateContributionReturn) * stateVesting
-            Triple(bes, totalVal, bes.investment)
-        }
-    }
-
-    val besTotalValue = remember(besCalculatedValues) { besCalculatedValues.sumOf { it.second } }
-    val besPaid = remember(besCalculatedValues) { besCalculatedValues.sumOf { it.third } }
-    val totalCurrentValue = assetSummaries.sumOf { it.currentValue } + besTotalValue
-    val totalPaidAll = assetSummaries.sumOf { it.totalPaid } + besPaid
-    val totalProfitLoss = totalCurrentValue - totalPaidAll
-    val totalProfitLossPercent = if (totalPaidAll > 0.0) (totalProfitLoss / totalPaidAll) * 100.0 else 0.0
+    val assetSummaries = portfolioSnapshot.assetSummaries
+    val besCalculatedValues = portfolioSnapshot.besCalculatedValues
+    val besTotalValue = portfolioSnapshot.besTotalValue
+    val besPaid = portfolioSnapshot.besPaid
+    val totalCurrentValue = portfolioSnapshot.totalCurrentValue
+    val totalPaidAll = portfolioSnapshot.totalPaidAll
+    val totalProfitLoss = portfolioSnapshot.totalProfitLoss
+    val totalProfitLossPercent = portfolioSnapshot.totalProfitLossPercent
     val isTotalProfit = totalProfitLoss >= 0.0
 
     val currencyFormat = remember {

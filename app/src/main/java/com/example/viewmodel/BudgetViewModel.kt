@@ -112,6 +112,41 @@ class BudgetViewModel(
     private val _isSyncingCloud = MutableStateFlow(false)
     val isSyncingCloud = _isSyncingCloud.asStateFlow()
 
+    private val _homeTickerAssetKeys = MutableStateFlow(preferenceManager.homeTickerAssetKeys)
+    val homeTickerAssetKeys = _homeTickerAssetKeys.asStateFlow()
+
+    private val _isHomeTickerCustomized = MutableStateFlow(preferenceManager.hasCustomHomeTicker)
+    val isHomeTickerCustomized = _isHomeTickerCustomized.asStateFlow()
+
+    fun toggleHomeTickerAsset(assetKey: String): String? {
+        val current = _homeTickerAssetKeys.value.toMutableList()
+        if (current.contains(assetKey)) {
+            if (current.size <= 1) {
+                return "Anasayfa bandında en az 1 piyasa kalemi bulunmalıdır."
+            }
+            current.remove(assetKey)
+            preferenceManager.homeTickerAssetKeys = current
+            _homeTickerAssetKeys.value = current
+            _isHomeTickerCustomized.value = true
+            return null
+        } else {
+            if (current.size >= 6) {
+                return "Anasayfa bandına en fazla 6 kur sabitleyebilirsiniz."
+            }
+            current.add(assetKey)
+            preferenceManager.homeTickerAssetKeys = current
+            _homeTickerAssetKeys.value = current
+            _isHomeTickerCustomized.value = true
+            return null
+        }
+    }
+
+    fun resetHomeTickerAssets() {
+        preferenceManager.resetHomeTickerAssetKeys()
+        _homeTickerAssetKeys.value = PreferenceManager.DEFAULT_HOME_TICKER_KEYS
+        _isHomeTickerCustomized.value = false
+    }
+
     fun toggleDarkTheme(enabled: Boolean) {
         preferenceManager.darkThemeEnabled = enabled
         _darkThemeEnabled.value = enabled

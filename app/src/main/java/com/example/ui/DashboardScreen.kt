@@ -83,6 +83,8 @@ fun DashboardScreen(
     val persons by viewModel.persons.collectAsStateWithLifecycle()
     val lastCloudSyncAt by viewModel.lastCloudSyncAt.collectAsStateWithLifecycle()
     val isSyncingCloud by viewModel.isSyncingCloud.collectAsStateWithLifecycle()
+    val homeTickerAssetKeys by viewModel.homeTickerAssetKeys.collectAsStateWithLifecycle()
+    val isHomeTickerCustomized by viewModel.isHomeTickerCustomized.collectAsStateWithLifecycle()
 
     var showAddDialog by remember { mutableStateOf(false) }
     var initialSavingCategory by remember { mutableStateOf<String?>(null) }
@@ -350,6 +352,14 @@ fun DashboardScreen(
                 }
                 val todayStartMs = todayCal.timeInMillis
 
+                val todayEndCal = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, 23)
+                    set(Calendar.MINUTE, 59)
+                    set(Calendar.SECOND, 59)
+                    set(Calendar.MILLISECOND, 999)
+                }
+                val todayEndMs = todayEndCal.timeInMillis
+
                 val calEnd = Calendar.getInstance().apply {
                     set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH))
                     set(Calendar.HOUR_OF_DAY, 23)
@@ -358,13 +368,14 @@ fun DashboardScreen(
                     set(Calendar.MILLISECOND, 999)
                 }
                 val endMs = calEnd.timeInMillis
-                listOf(startMs, todayStartMs, endMs, remDays.toLong(), todayDay.toLong(), maxDay.toLong())
+                listOf(startMs, todayStartMs, endMs, remDays.toLong(), todayDay.toLong(), maxDay.toLong(), todayEndMs)
             }
             val currentMonthStart = timeAnchors[0]
             val todayStart = timeAnchors[1]
             val currentMonthEnd = timeAnchors[2]
             val remainingDaysInMonth = timeAnchors[3].toInt()
             val elapsedMonthFraction = (timeAnchors[4].toFloat() / timeAnchors[5].toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+            val todayEnd = timeAnchors[6]
 
             val thisMonthTxs = remember(uiState.transactions, currentMonthStart, currentMonthEnd) {
                 uiState.transactions.filter { it.timestamp in currentMonthStart..currentMonthEnd }
@@ -380,8 +391,21 @@ fun DashboardScreen(
                     .sortedBy { it.timestamp }
                     .take(4)
             }
-            val recentActivity = remember(uiState.transactions) {
-                uiState.transactions.sortedByDescending { it.timestamp }.take(5)
+            // Only realized (completed) income, expense, and saving transactions — never pending or future scheduled items
+            val recentActivity = remember(uiState.transactions, todayEnd) {
+                uiState.transactions
+                    .filter { tx ->
+                        when (tx.type) {
+                            TransactionType.EXPENSE -> tx.isPaid
+                            TransactionType.INCOME -> tx.timestamp <= todayEnd
+                            TransactionType.SAVING -> tx.timestamp <= todayEnd
+                        }
+                    }
+                    .sortedWith(
+                        compareByDescending<Transaction> { minOf(it.timestamp, todayEnd) }
+                            .thenByDescending { it.id }
+                    )
+                    .take(5)
             }
 
             val cmIncome = remember(thisMonthTxs) {
@@ -425,7 +449,7 @@ fun DashboardScreen(
                 Triple(lbls, incs, exps)
             }
 
-            val (portfolioValue, portfolioCost, besTotal) = remember(
+            val portfolioSnapshot = remember(
                 uiState.transactions,
                 uiState.besPortfolios,
                 goldPrices,
@@ -433,24 +457,18 @@ fun DashboardScreen(
                 ziraatRates,
                 customPricesTrigger
             ) {
-                val savingTxs = uiState.transactions.filter { it.type == TransactionType.SAVING }
-                val besSum = uiState.besPortfolios.sumOf {
-                    it.investment + it.investmentReturn + it.stateContribution + it.stateContributionReturn
-                }
-                val totalCost = savingTxs.sumOf { it.amount }
-                val groupedVal = savingTxs.groupBy { it.category }.entries.sumOf { (cat, list) ->
-                    val qty = list.sumOf { it.quantity ?: 0.0 }
-                    val livePrice = resolveCurrentUnitPrice(
-                        category = cat,
-                        goldPrices = goldPrices,
-                        bankRates = bankRates,
-                        preferenceManager = viewModel.preferenceManager,
-                        ziraatRates = ziraatRates
-                    )
-                    if (livePrice != null && qty > 0.0) qty * livePrice else list.sumOf { it.amount }
-                }
-                Triple(groupedVal, totalCost, besSum)
+                calculatePortfolioSnapshot(
+                    transactions = uiState.transactions,
+                    besPortfolios = uiState.besPortfolios,
+                    goldPrices = goldPrices,
+                    bankRates = bankRates,
+                    ziraatRates = ziraatRates,
+                    preferenceManager = viewModel.preferenceManager
+                )
             }
+            val portfolioValue = portfolioSnapshot.totalCurrentValue
+            val portfolioCost = portfolioSnapshot.totalPaidAll
+            val besTotal = portfolioSnapshot.besTotalValue
             val investRatio = if (cmIncome > 0) ((cmSaving / cmIncome) * 100).toInt().coerceIn(0, 100) else 0
 
             Box(
@@ -466,13 +484,14 @@ fun DashboardScreen(
                 contentPadding = PaddingValues(top = 2.dp, bottom = 88.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // 1. High-Contrast Live Market Terminal Strip (tap to open full Market Sheet)
+                // 1. High-Contrast Customizable Live Market Terminal Strip
                 item {
                     val activeMarketAlerts = marketPriceAlarms.count { it.isEnabled } + if (marketScheduleConfig.enabled) 1 else 0
                     HomeLiveTickerStrip(
                         goldPrices = goldPrices,
                         bankRates = bankRates,
                         ziraatRates = ziraatRates,
+                        selectedTickerKeys = homeTickerAssetKeys,
                         isFetching = isFetchingGold || isFetchingBank || isFetchingZiraat,
                         activeAlertsCount = activeMarketAlerts,
                         onOpenMarketSheet = { showMarketSheet = true },
@@ -623,6 +642,18 @@ fun DashboardScreen(
                     isFetchingZiraat = isFetchingZiraat,
                     lastZiraatUpdate = lastZiraatUpdate,
                     onRefreshZiraat = { viewModel.fetchZiraatRates() },
+                    selectedTickerKeys = homeTickerAssetKeys,
+                    isTickerCustomized = isHomeTickerCustomized,
+                    onToggleTickerAsset = { key ->
+                        val msg = viewModel.toggleHomeTickerAsset(key)
+                        if (msg != null) {
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onResetTickerAssets = {
+                        viewModel.resetHomeTickerAssets()
+                        Toast.makeText(context, "Anasayfa piyasa bandı varsayılana sıfırlandı", Toast.LENGTH_SHORT).show()
+                    },
                     scheduleConfig = marketScheduleConfig,
                     priceAlarms = marketPriceAlarms,
                     onUpdateSchedule = { viewModel.updateMarketScheduleConfig(it) },

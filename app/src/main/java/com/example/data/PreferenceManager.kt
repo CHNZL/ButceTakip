@@ -145,4 +145,43 @@ class PreferenceManager(context: Context) {
     var lastCloudSyncAt: Long
         get() = prefs.getLong("last_cloud_sync_at", 0L)
         set(value) = prefs.edit().putLong("last_cloud_sync_at", value).apply()
+
+    val hasCustomHomeTicker: Boolean
+        get() = prefs.contains("home_ticker_asset_keys")
+
+    var homeTickerAssetKeys: List<String>
+        get() {
+            val raw = prefs.getString("home_ticker_asset_keys", null) ?: return DEFAULT_HOME_TICKER_KEYS
+            return try {
+                val arr = org.json.JSONArray(raw)
+                val result = mutableListOf<String>()
+                for (i in 0 until arr.length()) {
+                    val item = arr.optString(i, "").trim()
+                    if (item.isNotEmpty() && !result.contains(item)) {
+                        result.add(item)
+                    }
+                }
+                if (result.isEmpty()) DEFAULT_HOME_TICKER_KEYS else result
+            } catch (_: Exception) {
+                DEFAULT_HOME_TICKER_KEYS
+            }
+        }
+        set(value) {
+            val arr = org.json.JSONArray()
+            value.distinct().forEach { arr.put(it) }
+            prefs.edit().putString("home_ticker_asset_keys", arr.toString()).apply()
+        }
+
+    fun resetHomeTickerAssetKeys() {
+        prefs.edit().remove("home_ticker_asset_keys").apply()
+    }
+
+    companion object {
+        val DEFAULT_HOME_TICKER_KEYS: List<String> = listOf(
+            "gp_24 AYAR GRAM ALTIN",
+            "yk_USD",
+            "yk_EUR",
+            "gp_ÇEYREK (YENİ)"
+        )
+    }
 }

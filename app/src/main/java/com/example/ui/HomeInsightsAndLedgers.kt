@@ -438,7 +438,7 @@ fun HomeFamilyHealthRow(
         label = "savingRingSweep"
     )
 
-    val grandPortfolio = portfolioValue + besTotal
+    val grandPortfolio = portfolioValue
     val netProfit = portfolioValue - portfolioCost
     val profitPct = if (portfolioCost > 0.0) (netProfit / portfolioCost) * 100.0 else 0.0
     val isProfit = netProfit >= 0.0
@@ -1075,6 +1075,18 @@ fun HomeRecentLedgerCard(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
+                    Surface(
+                        color = mint.copy(alpha = if (isDark) 0.16f else 0.11f),
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = "Gerçekleşen",
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = mint,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
                 }
 
                 Surface(
