@@ -2,8 +2,8 @@ package com.example.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,12 +18,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -44,21 +43,6 @@ private enum class IncomeSortOption(val label: String) {
     LOWEST("En Düşük")
 }
 
-private fun isRegularIncome(tx: Transaction): Boolean {
-    val haystack = "${tx.category} ${tx.title}".lowercase(Locale("tr", "TR"))
-    return haystack.contains("maaş") ||
-        haystack.contains("maas") ||
-        haystack.contains("kira") ||
-        haystack.contains("emekli") ||
-        haystack.contains("sabit") ||
-        haystack.contains("düzenli") ||
-        haystack.contains("duzenli") ||
-        haystack.contains("burs") ||
-        haystack.contains("nafaka") ||
-        (tx.installments != null && tx.installments > 1)
-}
-
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun IncomesScreen(
     transactions: List<Transaction>,
@@ -68,17 +52,13 @@ fun IncomesScreen(
     onRepeatIncome: ((Transaction) -> Unit)? = null
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val haptic = LocalHapticFeedback.current
     val mint = if (isDark) CyberNeonMint else Color(0xFF059669)
     val sky = if (isDark) CyberNeonCyan else Color(0xFF0284C7)
-    val coral = if (isDark) CyberNeonCoral else Color(0xFFE11D48)
-    val amber = if (isDark) CyberNeonOrange else Color(0xFFD97706)
-    val indigo = if (isDark) CyberNeonPurple else Color(0xFF6366F1)
-    val dividerColor = if (isDark) Color(0xFF1F293D) else Color(0xFFE2E8F0)
 
     val format = remember {
         com.example.util.FormatUtil.getCurrencyFormat().apply { maximumFractionDigits = 0 }
     }
-    val sdf = remember { SimpleDateFormat("dd MMM yyyy", Locale("tr", "TR")) }
     val monthYearSdf = remember { SimpleDateFormat("MMMM yyyy", Locale("tr", "TR")) }
     val shortMonthSdf = remember { SimpleDateFormat("MMM", Locale("tr", "TR")) }
     val currentMonthName = remember { monthYearSdf.format(Date()).uppercase(Locale("tr", "TR")) }
@@ -105,7 +85,6 @@ fun IncomesScreen(
     val incomeTx = remember(transactions) {
         transactions.filter { it.type == TransactionType.INCOME }
     }
-
     val thisMonthIncomes = remember(incomeTx, thisMonthStart, thisMonthEnd) {
         incomeTx.filter { it.timestamp in thisMonthStart until thisMonthEnd }
     }
@@ -117,6 +96,20 @@ fun IncomesScreen(
     val totalPrevMonth = remember(prevMonthIncomes) { prevMonthIncomes.sumOf { it.amount } }
     val momPct = remember(totalThisMonth, totalPrevMonth) {
         if (totalPrevMonth > 0.0) ((totalThisMonth - totalPrevMonth) / totalPrevMonth) * 100.0 else null
+    }
+
+    // Smart CFO helper: find a regular income from last month that hasn't been logged yet this month
+    val pendingRepeatFromPrevMonth = remember(prevMonthIncomes, thisMonthIncomes) {
+        val loggedKeysThisMonth = thisMonthIncomes.map {
+            "${it.title.trim().lowercase(Locale("tr", "TR"))}|${it.category.trim().lowercase(Locale("tr", "TR"))}"
+        }.toSet()
+        prevMonthIncomes
+            .filter { isRegularIncomeTx(it) }
+            .filter { prev ->
+                val key = "${prev.title.trim().lowercase(Locale("tr", "TR"))}|${prev.category.trim().lowercase(Locale("tr", "TR"))}"
+                key !in loggedKeysThisMonth
+            }
+            .maxByOrNull { it.amount }
     }
 
     // 6-Month Income Trend Series
@@ -136,15 +129,20 @@ fun IncomesScreen(
             shortMonthSdf.format(Date(start)) to sum
         }
     }
+    val sixMonthActiveAvg = remember(sixMonthSeries) {
+        val active = sixMonthSeries.map { it.second }.filter { it > 0.0 }
+        if (active.isNotEmpty()) active.average() else 0.0
+    }
 
     var isBalanceHidden by remember { mutableStateOf(false) }
     var selectedPeriod by remember { mutableStateOf("Bu Ay") }
     var selectedCategory by remember { mutableStateOf<String?>(null) }
     var selectedPerson by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
+    var isSearchVisible by remember { mutableStateOf(false) }
     var sortOption by remember { mutableStateOf(IncomeSortOption.NEWEST) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var showBreakdownDetails by remember { mutableStateOf(true) }
+    var showAnalyticsDeck by remember { mutableStateOf(true) }
 
     val periodIncomes = remember(incomeTx, selectedPeriod, thisMonthStart, thisMonthEnd, prevMonthStart, threeMonthsStart) {
         when (selectedPeriod) {
@@ -205,431 +203,228 @@ fun IncomesScreen(
 
     val displayedTotal = remember(displayedIncomes) { displayedIncomes.sumOf { it.amount } }
     val regularTotal = remember(displayedIncomes) {
-        displayedIncomes.filter { isRegularIncome(it) }.sumOf { it.amount }
+        displayedIncomes.filter { isRegularIncomeTx(it) }.sumOf { it.amount }
     }
     val extraTotal = (displayedTotal - regularTotal).coerceAtLeast(0.0)
-    val avgDisplayed = if (displayedIncomes.isNotEmpty()) displayedTotal / displayedIncomes.size else 0.0
-    val maxDisplayedTx = remember(displayedIncomes) { displayedIncomes.maxByOrNull { it.amount } }
+
+    val capsuleBg = if (isDark) Color(0xFF101624) else Color(0xFFE2E8F0)
+    val capsuleBorder = if (isDark) Color(0xFF222E44) else Color(0xFFCBD5E1)
+    val toolbarSurface = if (isDark) Color(0xFF121826) else Color.White
 
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .widthIn(max = 600.dp)
-            .padding(horizontal = 14.dp),
-        contentPadding = PaddingValues(top = 6.dp, bottom = 92.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        // --- 1. PERIOD SELECTOR SEGMENTED CAPSULE ---
-        item {
-            val periods = listOf("Bu Ay", "Önceki Ay", "3 Ay", "Tümü")
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (isDark) CyberDarkSurface else Color(0xFFEAEFF5))
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                periods.forEach { period ->
-                    val selected = selectedPeriod == period
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                if (selected) {
-                                    if (isDark) CyberDarkSurfaceVariant else Color.White
-                                } else Color.Transparent
-                            )
-                            .clickable {
-                                selectedPeriod = period
-                                selectedCategory = null
-                                selectedPerson = null
-                            }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = period,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                            softWrap = false,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-        }
-
-        // --- 2. EXECUTIVE INCOME HERO CARD (Predictability + MoM Growth + 3-Col Ledger Footer) ---
-        item {
-            val regularRatio = if (displayedTotal > 0.0) (regularTotal / displayedTotal).toFloat().coerceIn(0f, 1f) else 0f
-            val regularPct = (regularRatio * 100).toInt()
-            val extraPct = (100 - regularPct).coerceAtLeast(0)
-            val trackBg = if (isDark) Color(0xFF1B2436) else Color(0xFFE8EEF5)
-
-            CyberCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                contentPadding = PaddingValues(20.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 600.dp)
+                .padding(horizontal = 12.dp),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // 1. COMPACT PERIOD SELECTOR CAPSULE
+            item {
+                val periods = listOf("Bu Ay", "Önceki Ay", "3 Ay", "Tümü")
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = capsuleBg,
+                    border = BorderStroke(0.8.dp, capsuleBorder),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Text(
-                            text = "TOPLAM GELİR",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            softWrap = false,
-                            maxLines = 1
-                        )
-                        Surface(
-                            color = if (isDark) CyberDarkSurfaceVariant else CyberLightSurfaceVariant,
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = if (selectedPeriod == "Bu Ay") currentMonthName else selectedPeriod.uppercase(Locale("tr", "TR")),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                softWrap = false,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (momPct != null && selectedPeriod == "Bu Ay") {
-                            val isUp = momPct >= 0.0
-                            val badgeColor = if (isUp) mint else coral
+                        periods.forEach { period ->
+                            val selected = selectedPeriod == period
                             Surface(
-                                color = badgeColor.copy(alpha = 0.13f),
-                                shape = RoundedCornerShape(8.dp)
+                                onClick = {
+                                    selectedPeriod = period
+                                    selectedCategory = null
+                                    selectedPerson = null
+                                },
+                                shape = RoundedCornerShape(11.dp),
+                                color = if (selected) {
+                                    if (isDark) mint.copy(alpha = 0.22f) else Color.White
+                                } else Color.Transparent,
+                                border = if (selected) {
+                                    BorderStroke(0.8.dp, mint.copy(alpha = if (isDark) 0.55f else 0.40f))
+                                } else null,
+                                shadowElevation = if (selected && !isDark) 1.5.dp else 0.dp,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("income_period_${period.lowercase(Locale("tr", "TR"))}")
                             ) {
                                 Text(
-                                    text = String.format(Locale("tr"), "%s%.1f%%", if (isUp) "↗ +" else "↘ ", momPct),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = badgeColor,
+                                    text = period,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) mint else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
                                     softWrap = false,
                                     maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    modifier = Modifier.padding(vertical = 7.dp)
                                 )
                             }
                         }
-                        IconButton(
-                            onClick = { isBalanceHidden = !isBalanceHidden },
-                            modifier = Modifier
-                                .size(36.dp)
-                                .testTag("incomes_visibility_toggle")
-                        ) {
-                            Icon(
-                                imageVector = if (isBalanceHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = "Gelirleri Gizle veya Göster",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
                     }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Text(
-                    text = if (isBalanceHidden) "•••••••• ₺" else format.format(displayedTotal),
-                    style = TabularHeroStyle,
-                    fontSize = 36.sp,
-                    color = mint,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                    text = "${displayedIncomes.size} gelir kaydı • Ortalama ${if (isBalanceHidden) "••••" else format.format(avgDisplayed)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                // Predictability Split Bar (Düzenli Maaş vs Ek Gelir)
-                if (displayedTotal > 0.0) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(CircleShape)
-                            .background(trackBg)
-                    ) {
-                        if (regularRatio > 0f) {
-                            Box(modifier = Modifier.weight(regularRatio.coerceAtLeast(0.01f)).fillMaxHeight().background(mint))
-                        }
-                        if (regularRatio < 1f) {
-                            Box(modifier = Modifier.weight((1f - regularRatio).coerceAtLeast(0.01f)).fillMaxHeight().background(sky))
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(7.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(mint))
-                            Text(
-                                text = "Düzenli %$regularPct (${if (isBalanceHidden) "••••" else format.format(regularTotal)})",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(sky))
-                            Text(
-                                text = "Ek %$extraPct (${if (isBalanceHidden) "••••" else format.format(extraTotal)})",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-                HorizontalDivider(thickness = 0.7.dp, color = dividerColor)
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IncomeFooterCol(
-                        label = "Bu Ay",
-                        value = if (isBalanceHidden) "••••" else format.format(totalThisMonth),
-                        accentColor = mint,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Box(modifier = Modifier.width(0.8.dp).height(30.dp).background(dividerColor))
-                    IncomeFooterCol(
-                        label = "Geçen Ay",
-                        value = if (isBalanceHidden) "••••" else format.format(totalPrevMonth),
-                        accentColor = sky,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Box(modifier = Modifier.width(0.8.dp).height(30.dp).background(dividerColor))
-                    IncomeFooterCol(
-                        label = "En Yüksek",
-                        value = if (isBalanceHidden) "••••" else if (maxDisplayedTx != null) format.format(maxDisplayedTx.amount) else "0 ₺",
-                        accentColor = amber,
-                        modifier = Modifier.weight(1f)
-                    )
                 }
             }
-        }
 
-        // --- 3. INTERACTIVE 6-MONTH INCOME TREND CHART ---
-        if (sixMonthSeries.any { it.second > 0.0 }) {
+            // 2. SIGNATURE METALLIC EMERALD INCOME VAULT HERO CARD
             item {
-                IncomeSixMonthTrendCard(
-                    series = sixMonthSeries,
+                IncomeExecutiveHeroCard(
+                    periodTag = if (selectedPeriod == "Bu Ay") currentMonthName else selectedPeriod.uppercase(Locale("tr", "TR")),
+                    displayedTotal = displayedTotal,
+                    displayedCount = displayedIncomes.size,
+                    regularTotal = regularTotal,
+                    extraTotal = extraTotal,
+                    totalThisMonth = totalThisMonth,
+                    totalPrevMonth = totalPrevMonth,
+                    sixMonthAvg = sixMonthActiveAvg,
+                    momPct = momPct,
+                    showMomBadge = selectedPeriod == "Bu Ay",
                     isBalanceHidden = isBalanceHidden,
-                    mint = mint,
-                    isDark = isDark,
+                    onToggleVisibility = { isBalanceHidden = !isBalanceHidden },
                     format = format
                 )
             }
-        }
 
-        // --- 4. FAMILY CONTRIBUTION & INCOME SOURCES INSIGHTS CARD ---
-        if (personBreakdown.size >= 2 || categoryBreakdown.size >= 2) {
-            item {
-                val trackColor = if (isDark) Color(0xFF1B2436) else Color(0xFFE8EEF5)
-                val palette = listOf(mint, sky, indigo, amber, coral)
-
-                CyberCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
-                    contentPadding = PaddingValues(16.dp)
-                ) {
+            // 3. COLOR-CODED QUICK ENTRY & SMART 1-TAP REPEAT ACTION BAR
+            if (onAddIncome != null || (pendingRepeatFromPrevMonth != null && onRepeatIncome != null)) {
+                item {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showBreakdownDetails = !showBreakdownDetails },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = if (personBreakdown.size >= 2) "Aile Katkısı & Kaynaklar" else "Kaynak Dağılımı",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Icon(
-                            imageVector = if (showBreakdownDetails) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = if (showBreakdownDetails) "Daralt" else "Genişlet",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    AnimatedVisibility(visible = showBreakdownDetails) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            // Family Member Proportional Bar (when 2+ contributors exist)
-                            if (personBreakdown.size >= 2) {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(
-                                        text = "KİŞİ KATKISI",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.6.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(8.dp)
-                                            .clip(CircleShape)
-                                            .background(trackColor),
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        personBreakdown.forEachIndexed { idx, (_, _, ratio) ->
-                                            val c = palette[idx % palette.size]
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(ratio.coerceAtLeast(0.02f))
-                                                    .fillMaxHeight()
-                                                    .background(c)
+                        if (onAddIncome != null) {
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onAddIncome()
+                                    }
+                                    .testTag("incomes_quick_add_btn"),
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color.Transparent,
+                                border = BorderStroke(1.dp, mint.copy(alpha = if (isDark) 0.48f else 0.38f)),
+                                shadowElevation = if (isDark) 0.dp else 1.5.dp
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                colors = if (isDark) {
+                                                    listOf(mint.copy(alpha = 0.22f), mint.copy(alpha = 0.09f))
+                                                } else {
+                                                    listOf(mint.copy(alpha = 0.14f), Color.White)
+                                                }
                                             )
-                                        }
-                                    }
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(mint)
+                                            .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        personBreakdown.forEachIndexed { idx, (person, sum, ratio) ->
-                                            val c = palette[idx % palette.size]
-                                            val isSelected = selectedPerson == person
-                                            Row(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .clickable {
-                                                        selectedPerson = if (isSelected) null else person
-                                                    }
-                                                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                            ) {
-                                                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(c))
-                                                Text(
-                                                    text = "$person %${(ratio * 100).toInt()} (${if (isBalanceHidden) "••••" else format.format(sum)})",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                                    softWrap = false,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                                if (categoryBreakdown.size >= 2) {
-                                    HorizontalDivider(thickness = 0.6.dp, color = dividerColor)
-                                }
-                            }
-
-                            // Interactive Category Source Breakdown
-                            if (categoryBreakdown.size >= 2) {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    if (personBreakdown.size >= 2) {
-                                        Text(
-                                            text = "KAYNAK DAĞILIMI (FİLTRELEMEK İÇİN DOKUN)",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 0.6.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        Icon(
+                                            imageVector = Icons.Rounded.Add,
+                                            contentDescription = null,
+                                            tint = if (isDark) Color(0xFF041C13) else Color.White,
+                                            modifier = Modifier.size(16.dp)
                                         )
                                     }
-                                    categoryBreakdown.take(5).forEachIndexed { idx, (cat, amount, ratio) ->
-                                        val color = palette[idx % palette.size]
-                                        val isCatSelected = selectedCategory == cat
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable {
-                                                    selectedCategory = if (isCatSelected) null else cat
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Yeni Gelir Ekle",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isDark) Color(0xFFF8FAFC) else mint,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        if (pendingRepeatFromPrevMonth != null && onRepeatIncome != null) {
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onRepeatIncome(pendingRepeatFromPrevMonth)
+                                    }
+                                    .testTag("incomes_smart_repeat_btn"),
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color.Transparent,
+                                border = BorderStroke(1.dp, sky.copy(alpha = if (isDark) 0.45f else 0.36f)),
+                                shadowElevation = if (isDark) 0.dp else 1.5.dp
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                colors = if (isDark) {
+                                                    listOf(sky.copy(alpha = 0.20f), sky.copy(alpha = 0.08f))
+                                                } else {
+                                                    listOf(sky.copy(alpha = 0.13f), Color.White)
                                                 }
-                                                .padding(vertical = 2.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                                    modifier = Modifier.weight(1f)
-                                                ) {
-                                                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(color))
-                                                    Text(
-                                                        text = cat,
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        fontWeight = if (isCatSelected) FontWeight.Bold else FontWeight.Medium,
-                                                        color = if (isCatSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                                Text(
-                                                    text = "%${(ratio * 100).toInt()} • ${if (isBalanceHidden) "••••" else format.format(amount)}",
-                                                    style = TabularAmountStyle,
-                                                    fontSize = 12.sp,
-                                                    color = color,
-                                                    softWrap = false,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.height(5.dp))
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(5.dp)
-                                                    .clip(CircleShape)
-                                                    .background(trackColor)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxHeight()
-                                                        .fillMaxWidth(ratio.coerceAtLeast(0.03f))
-                                                        .clip(CircleShape)
-                                                        .background(color)
-                                                )
-                                            }
-                                        }
+                                            )
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(sky),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Replay,
+                                            contentDescription = null,
+                                            tint = if (isDark) Color(0xFF041926) else Color.White,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Tekrarla: ${pendingRepeatFromPrevMonth.title}",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isDark) Color(0xFFF8FAFC) else sky,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (isBalanceHidden) "••••" else format.format(pendingRepeatFromPrevMonth.amount),
+                                            fontFamily = JetBrainsMonoFamily,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
                                     }
                                 }
                             }
@@ -637,668 +432,411 @@ fun IncomesScreen(
                     }
                 }
             }
-        }
 
-        // --- 5. COMPACT SEARCH, SORT & FILTER BAR ---
-        if (periodIncomes.isNotEmpty() || searchQuery.isNotEmpty()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = { Text("Gelirlerde ara...", style = MaterialTheme.typography.bodyMedium) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                            },
-                            trailingIcon = {
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { searchQuery = "" }) {
-                                        Icon(Icons.Rounded.Close, contentDescription = "Temizle", modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = if (isDark) CyberDarkSurface else Color.White,
-                                unfocusedContainerColor = if (isDark) CyberDarkSurface else Color.White,
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = if (isDark) CyberBorderStroke else Color(0xFFE2E8F0)
-                            )
-                        )
-
-                        Box {
-                            Surface(
-                                onClick = { showSortMenu = true },
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (isDark) CyberDarkSurface else Color.White,
-                                border = BorderStroke(0.8.dp, if (isDark) CyberBorderStroke else Color(0xFFE2E8F0)),
-                                modifier = Modifier.height(52.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.SwapVert,
-                                        contentDescription = "Sırala",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = sortOption.label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        softWrap = false,
-                                        maxLines = 1,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
-                            DropdownMenu(
-                                expanded = showSortMenu,
-                                onDismissRequest = { showSortMenu = false }
-                            ) {
-                                IncomeSortOption.entries.forEach { opt ->
-                                    DropdownMenuItem(
-                                        text = { Text(opt.label, fontWeight = if (opt == sortOption) FontWeight.Bold else FontWeight.Normal) },
-                                        leadingIcon = {
-                                            if (opt == sortOption) {
-                                                Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                            }
-                                        },
-                                        onClick = {
-                                            sortOption = opt
-                                            showSortMenu = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (uniqueCategories.size > 1 || uniquePersons.size > 1) {
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
+            // 4. COMPACT LEDGER HEADER + INLINE SEARCH & SORT TOOLBAR (Ledger comes right away!)
+            if (periodIncomes.isNotEmpty() || searchQuery.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (selectedCategory != null || selectedPerson != null) {
-                                item {
-                                    AssistChip(
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "GELİR DEFTERİ",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.8.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (selectedCategory != null || selectedPerson != null) {
+                                    Surface(
                                         onClick = {
                                             selectedCategory = null
                                             selectedPerson = null
                                         },
-                                        label = { Text("Filtreyi Sıfırla", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-                                        leadingIcon = { Icon(Icons.Rounded.ClearAll, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
+                                        shape = RoundedCornerShape(7.dp),
+                                        color = mint.copy(alpha = 0.16f)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Text(
+                                                text = "Filtre Aktif",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = mint
+                                            )
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "Filtreyi Temizle",
+                                                tint = mint,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                            if (uniqueCategories.size > 1) {
-                                items(uniqueCategories) { cat ->
-                                    FilterChip(
-                                        selected = selectedCategory == cat,
-                                        onClick = { selectedCategory = if (selectedCategory == cat) null else cat },
-                                        label = { Text(cat, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                // Compact Search Toggle
+                                Surface(
+                                    onClick = {
+                                        isSearchVisible = !isSearchVisible
+                                        if (!isSearchVisible) searchQuery = ""
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSearchVisible || searchQuery.isNotEmpty()) {
+                                        mint.copy(alpha = if (isDark) 0.20f else 0.14f)
+                                    } else toolbarSurface,
+                                    border = BorderStroke(
+                                        0.8.dp,
+                                        if (isSearchVisible || searchQuery.isNotEmpty()) mint.copy(alpha = 0.45f) else capsuleBorder
+                                    ),
+                                    modifier = Modifier.testTag("incomes_search_toggle")
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isSearchVisible) Icons.Rounded.SearchOff else Icons.Rounded.Search,
+                                            contentDescription = "Gelirlerde Ara",
+                                            tint = if (isSearchVisible || searchQuery.isNotEmpty()) mint else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
-                            }
-                            if (uniquePersons.size > 1) {
-                                items(uniquePersons) { person ->
-                                    FilterChip(
-                                        selected = selectedPerson == person,
-                                        onClick = { selectedPerson = if (selectedPerson == person) null else person },
-                                        label = { Text(person, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
-                                        leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
+
+                                // Compact Sort Pill
+                                Box {
+                                    Surface(
+                                        onClick = { showSortMenu = true },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = toolbarSurface,
+                                        border = BorderStroke(0.8.dp, capsuleBorder),
+                                        modifier = Modifier.testTag("incomes_sort_button")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.SwapVert,
+                                                contentDescription = "Sırala",
+                                                tint = mint,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = sortOption.label,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                softWrap = false,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                    DropdownMenu(
+                                        expanded = showSortMenu,
+                                        onDismissRequest = { showSortMenu = false }
+                                    ) {
+                                        IncomeSortOption.entries.forEach { opt ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        opt.label,
+                                                        fontWeight = if (opt == sortOption) FontWeight.Bold else FontWeight.Normal
+                                                    )
+                                                },
+                                                leadingIcon = {
+                                                    if (opt == sortOption) {
+                                                        Icon(
+                                                            Icons.Rounded.Check,
+                                                            contentDescription = null,
+                                                            tint = mint,
+                                                            modifier = Modifier.size(17.dp)
+                                                        )
+                                                    }
+                                                },
+                                                onClick = {
+                                                    sortOption = opt
+                                                    showSortMenu = false
+                                                }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
-                    }
-                }
-            }
-        }
 
-        // --- 6. BANK LEDGER GROUPED INCOME LIST ---
-        if (displayedIncomes.isEmpty()) {
-            item {
-                CyberCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
-                    contentPadding = PaddingValues(28.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(52.dp)
-                                .clip(CircleShape)
-                                .background(mint.copy(alpha = 0.13f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Rounded.TrendingUp,
-                                contentDescription = null,
-                                tint = mint,
-                                modifier = Modifier.size(26.dp)
+                        // Collapsible Inline Search Field (Zero dead space when closed)
+                        AnimatedVisibility(visible = isSearchVisible || searchQuery.isNotEmpty()) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = { Text("Başlık, kaynak veya kişi ara...", style = MaterialTheme.typography.bodySmall) },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(17.dp))
+                                },
+                                trailingIcon = {
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { searchQuery = "" }) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "Temizle", modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(13.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("incomes_search_input"),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = toolbarSurface,
+                                    unfocusedContainerColor = toolbarSurface,
+                                    focusedBorderColor = mint,
+                                    unfocusedBorderColor = capsuleBorder
+                                )
                             )
                         }
-                        Text(
-                            text = if (searchQuery.isNotBlank() || selectedCategory != null || selectedPerson != null) {
-                                "Filtreye uygun gelir bulunamadı."
-                            } else {
-                                "Bu dönem için gelir kaydı yok."
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            text = "Maaş, kira veya ek gelir ekleyerek aile nakit akışını canlı takip edebilirsiniz.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                        if (onAddIncome != null) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Button(
-                                onClick = onAddIncome,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.testTag("empty_add_income_btn")
+
+                        // Compact Custom Filter Pills (only when 2+ categories or persons exist)
+                        if (uniqueCategories.size > 1 || uniquePersons.size > 1) {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Gelir Ekle", fontWeight = FontWeight.Bold)
+                                if (uniqueCategories.size > 1) {
+                                    items(uniqueCategories) { cat ->
+                                        val sel = selectedCategory == cat
+                                        IncomeCustomFilterPill(
+                                            label = cat,
+                                            selected = sel,
+                                            accent = mint,
+                                            isDark = isDark,
+                                            onClick = { selectedCategory = if (sel) null else cat }
+                                        )
+                                    }
+                                }
+                                if (uniquePersons.size > 1) {
+                                    items(uniquePersons) { person ->
+                                        val sel = selectedPerson == person
+                                        IncomeCustomFilterPill(
+                                            label = person,
+                                            selected = sel,
+                                            accent = sky,
+                                            isDark = isDark,
+                                            leadingIcon = Icons.Rounded.Person,
+                                            onClick = { selectedPerson = if (sel) null else person }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
-        } else {
-            val groupedByMonth = displayedIncomes.groupBy { tx ->
-                val c = Calendar.getInstance().apply {
-                    timeInMillis = tx.timestamp
-                    set(Calendar.DAY_OF_MONTH, 1)
-                    set(Calendar.HOUR_OF_DAY, 0)
-                    set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }
-                c.timeInMillis
-            }
 
-            if (sortOption == IncomeSortOption.NEWEST) {
-                groupedByMonth.forEach { (monthMs, monthList) ->
-                    val monthTitle = monthYearSdf.format(Date(monthMs)).uppercase(Locale("tr", "TR"))
-                    val monthSum = monthList.sumOf { it.amount }
-                    item(key = "ledger_$monthMs") {
+            // 5. BANK STATEMENT INCOME LEDGER (Front and Center!)
+            if (displayedIncomes.isEmpty()) {
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = toolbarSurface,
+                        border = BorderStroke(0.9.dp, capsuleBorder),
+                        shadowElevation = if (isDark) 0.dp else 1.5.dp
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(CircleShape)
+                                    .background(mint.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Rounded.TrendingUp,
+                                    contentDescription = null,
+                                    tint = mint,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            Text(
+                                text = if (searchQuery.isNotBlank() || selectedCategory != null || selectedPerson != null) {
+                                    "Filtreye uygun gelir bulunamadı"
+                                } else {
+                                    "Bu dönem için gelir kaydı yok"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "Maaş, kira veya ek gelir ekleyerek nakit akışınızı takip edin.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            if (onAddIncome != null) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Button(
+                                    onClick = onAddIncome,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = mint,
+                                        contentColor = if (isDark) Color(0xFF041C13) else Color.White
+                                    ),
+                                    modifier = Modifier.testTag("empty_add_income_btn")
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(17.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Gelir Ekle", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                val groupedByMonth = displayedIncomes.groupBy { tx ->
+                    val c = Calendar.getInstance().apply {
+                        timeInMillis = tx.timestamp
+                        set(Calendar.DAY_OF_MONTH, 1)
+                        set(Calendar.HOUR_OF_DAY, 0)
+                        set(Calendar.MINUTE, 0)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+                    c.timeInMillis
+                }
+
+                if (sortOption == IncomeSortOption.NEWEST) {
+                    groupedByMonth.forEach { (monthMs, monthList) ->
+                        val monthTitle = monthYearSdf.format(Date(monthMs)).uppercase(Locale("tr", "TR"))
+                        val monthSum = monthList.sumOf { it.amount }
+                        item(key = "ledger_$monthMs") {
+                            IncomeMonthLedgerCard(
+                                headerTitle = monthTitle,
+                                headerCountText = "${monthList.size} kayıt",
+                                headerTotalText = if (isBalanceHidden) "••••" else "+${format.format(monthSum)}",
+                                transactions = monthList,
+                                format = format,
+                                isBalanceHidden = isBalanceHidden,
+                                onEdit = onEditIncome,
+                                onDelete = onDeleteIncome,
+                                onRepeat = onRepeatIncome
+                            )
+                        }
+                    }
+                } else {
+                    item(key = "ledger_sorted") {
                         IncomeMonthLedgerCard(
-                            headerTitle = monthTitle,
-                            headerCountText = "${monthList.size} kayıt",
-                            headerTotalText = if (isBalanceHidden) "••••" else "+${format.format(monthSum)}",
-                            transactions = monthList,
-                            sdf = sdf,
+                            headerTitle = "SIRALANMIŞ GELİRLER",
+                            headerCountText = "${displayedIncomes.size} kayıt",
+                            headerTotalText = if (isBalanceHidden) "••••" else "+${format.format(displayedTotal)}",
+                            transactions = displayedIncomes,
                             format = format,
                             isBalanceHidden = isBalanceHidden,
-                            mint = mint,
-                            dividerColor = dividerColor,
-                            isDark = isDark,
                             onEdit = onEditIncome,
                             onDelete = onDeleteIncome,
                             onRepeat = onRepeatIncome
                         )
                     }
                 }
-            } else {
-                item(key = "ledger_sorted") {
-                    IncomeMonthLedgerCard(
-                        headerTitle = "GELİR DEFTERİ",
-                        headerCountText = "${displayedIncomes.size} kayıt",
-                        headerTotalText = if (isBalanceHidden) "••••" else "+${format.format(displayedTotal)}",
-                        transactions = displayedIncomes,
-                        sdf = sdf,
-                        format = format,
+            }
+
+            // 6. UNIFIED COLLAPSIBLE INCOME ANALYTICS DECK (6-Month Trend + Family & Source Breakdown)
+            if (sixMonthSeries.any { it.second > 0.0 } || personBreakdown.size >= 2 || categoryBreakdown.isNotEmpty()) {
+                item {
+                    IncomeAnalyticsDeckCard(
+                        series = sixMonthSeries,
+                        personBreakdown = personBreakdown,
+                        categoryBreakdown = categoryBreakdown,
+                        selectedPerson = selectedPerson,
+                        selectedCategory = selectedCategory,
+                        onTogglePersonFilter = { person ->
+                            selectedPerson = if (selectedPerson == person) null else person
+                        },
+                        onToggleCategoryFilter = { cat ->
+                            selectedCategory = if (selectedCategory == cat) null else cat
+                        },
                         isBalanceHidden = isBalanceHidden,
-                        mint = mint,
-                        dividerColor = dividerColor,
-                        isDark = isDark,
-                        onEdit = onEditIncome,
-                        onDelete = onDeleteIncome,
-                        onRepeat = onRepeatIncome
+                        isExpanded = showAnalyticsDeck,
+                        onToggleExpanded = { showAnalyticsDeck = !showAnalyticsDeck },
+                        format = format
                     )
                 }
             }
         }
     }
-    }
 }
 
 @Composable
-private fun IncomeFooterCol(
+private fun IncomeCustomFilterPill(
     label: String,
-    value: String,
-    accentColor: Color,
-    modifier: Modifier = Modifier
+    selected: Boolean,
+    accent: Color,
+    isDark: Boolean,
+    leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    onClick: () -> Unit
 ) {
-    Column(
-        modifier = modifier.padding(horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    val bg = when {
+        selected -> accent.copy(alpha = if (isDark) 0.22f else 0.14f)
+        isDark -> Color(0xFF121826)
+        else -> Color.White
+    }
+    val border = when {
+        selected -> accent.copy(alpha = 0.65f)
+        isDark -> Color(0xFF222E44)
+        else -> Color(0xFFCBD5E1)
+    }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = bg,
+        border = BorderStroke(0.8.dp, border)
     ) {
         Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(accentColor))
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.5.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
                 softWrap = false,
                 maxLines = 1
             )
         }
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-            text = value,
-            style = TabularAmountStyle,
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-            softWrap = false,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-/**
- * Interactive 6-Month Income Bar Chart with Dashed Average Benchmark Line.
- */
-@Composable
-private fun IncomeSixMonthTrendCard(
-    series: List<Pair<String, Double>>,
-    isBalanceHidden: Boolean,
-    mint: Color,
-    isDark: Boolean,
-    format: java.text.NumberFormat
-) {
-    var selectedIdx by remember(series.size) { mutableIntStateOf((series.size - 1).coerceAtLeast(0)) }
-    val nonZeroAvg = remember(series) {
-        val active = series.map { it.second }.filter { it > 0.0 }
-        if (active.isNotEmpty()) active.average() else 0.0
-    }
-    val maxVal = remember(series, nonZeroAvg) {
-        maxOf(series.maxOfOrNull { it.second } ?: 1.0, nonZeroAvg).coerceAtLeast(1.0)
-    }
-    val avgLineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-
-    CyberCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        contentPadding = PaddingValues(16.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "6 Aylık Gelir Trendi",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                val (selLabel, selVal) = series[selectedIdx.coerceIn(0, series.lastIndex)]
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = if (isBalanceHidden) {
-                        "$selLabel ayı seçili • 6 ay ort. gizli"
-                    } else {
-                        "$selLabel: ${format.format(selVal)}  •  Ort: ${format.format(nonZeroAvg)}"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = mint,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Surface(
-                color = if (isDark) CyberDarkSurfaceVariant else CyberLightSurfaceVariant,
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text(
-                    text = "6 Ay Ort.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(92.dp)
-        ) {
-            val w = size.width
-            val h = size.height
-            val bottomPad = 4.dp.toPx()
-            val usableH = h - bottomPad - 8.dp.toPx()
-            val count = series.size.coerceAtLeast(1)
-            val colW = w / count
-            val barW = (colW * 0.42f).coerceAtMost(24.dp.toPx())
-
-            series.forEachIndexed { i, (_, value) ->
-                val x = i * colW + (colW - barW) / 2f
-                val isSel = i == selectedIdx
-                val barH = ((value / maxVal) * usableH).toFloat().coerceAtLeast(if (value > 0) 4.dp.toPx() else 2.dp.toPx())
-                drawRoundRect(
-                    color = when {
-                        value <= 0.0 -> avgLineColor.copy(alpha = 0.25f)
-                        isSel -> mint
-                        else -> mint.copy(alpha = 0.48f)
-                    },
-                    topLeft = Offset(x, h - bottomPad - barH),
-                    size = Size(barW, barH),
-                    cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
-                )
-            }
-
-            if (nonZeroAvg > 0.0) {
-                val avgY = h - bottomPad - ((nonZeroAvg / maxVal) * usableH).toFloat()
-                drawLine(
-                    color = avgLineColor,
-                    start = Offset(0f, avgY),
-                    end = Offset(w, avgY),
-                    strokeWidth = 1.2.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Row(modifier = Modifier.fillMaxWidth()) {
-            series.forEachIndexed { idx, (lbl, _) ->
-                val isSel = idx == selectedIdx
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { selectedIdx = idx }
-                        .padding(vertical = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = lbl,
-                        fontSize = 11.sp,
-                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSel) mint else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * Clean Bank Statement Ledger Card grouping income rows with 0.6.dp hairline dividers.
- */
-@Composable
-private fun IncomeMonthLedgerCard(
-    headerTitle: String,
-    headerCountText: String,
-    headerTotalText: String,
-    transactions: List<Transaction>,
-    sdf: SimpleDateFormat,
-    format: java.text.NumberFormat,
-    isBalanceHidden: Boolean,
-    mint: Color,
-    dividerColor: Color,
-    isDark: Boolean,
-    onEdit: ((Transaction) -> Unit)?,
-    onDelete: ((Transaction) -> Unit)?,
-    onRepeat: ((Transaction) -> Unit)?
-) {
-    CyberCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        contentPadding = PaddingValues(16.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = headerTitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.7.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "• $headerCountText",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Text(
-                text = headerTotalText,
-                style = TabularAmountStyle,
-                fontSize = 13.sp,
-                color = mint,
-                softWrap = false,
-                maxLines = 1
-            )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-        HorizontalDivider(thickness = 0.8.dp, color = dividerColor)
-
-        transactions.forEachIndexed { idx, tx ->
-            IncomeLedgerRow(
-                tx = tx,
-                dateText = sdf.format(Date(tx.timestamp)),
-                amountText = if (isBalanceHidden) "••••" else "+${format.format(tx.amount)}",
-                mint = mint,
-                isDark = isDark,
-                onEdit = onEdit,
-                onDelete = onDelete,
-                onRepeat = onRepeat
-            )
-            if (idx < transactions.lastIndex) {
-                HorizontalDivider(thickness = 0.6.dp, color = dividerColor)
-            }
-        }
-    }
-}
-
-@Composable
-private fun IncomeLedgerRow(
-    tx: Transaction,
-    dateText: String,
-    amountText: String,
-    mint: Color,
-    isDark: Boolean,
-    onEdit: ((Transaction) -> Unit)?,
-    onDelete: ((Transaction) -> Unit)?,
-    onRepeat: ((Transaction) -> Unit)?
-) {
-    var expandedMenu by remember { mutableStateOf(false) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
-    val hasMenuActions = onEdit != null || onDelete != null || onRepeat != null
-
-    val icon = when {
-        tx.category.lowercase(Locale("tr", "TR")).contains("maaş") -> Icons.Rounded.AccountBalanceWallet
-        tx.category.lowercase(Locale("tr", "TR")).contains("prim") || tx.category.lowercase(Locale("tr", "TR")).contains("bonus") -> Icons.Rounded.WorkspacePremium
-        tx.category.lowercase(Locale("tr", "TR")).contains("kira") -> Icons.Rounded.Home
-        tx.category.lowercase(Locale("tr", "TR")).contains("yatırım") || tx.category.lowercase(Locale("tr", "TR")).contains("faiz") || tx.category.lowercase(Locale("tr", "TR")).contains("temettü") -> Icons.Rounded.ShowChart
-        else -> Icons.Rounded.TrendingUp
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = hasMenuActions) { expandedMenu = true }
-            .padding(vertical = 11.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(mint.copy(alpha = if (isDark) 0.14f else 0.10f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = mint,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = tx.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (!tx.person.isNullOrBlank()) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.11f),
-                            shape = RoundedCornerShape(5.dp)
-                        ) {
-                            Text(
-                                text = tx.person,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                softWrap = false,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(2.dp))
-                val meta = buildString {
-                    if (tx.category.isNotBlank() && !tx.category.equals(tx.title, ignoreCase = true)) {
-                        append(tx.category)
-                        append(" • ")
-                    }
-                    append(dateText)
-                }
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Text(
-                text = amountText,
-                style = TabularAmountStyle,
-                fontSize = 14.sp,
-                color = mint,
-                softWrap = false,
-                maxLines = 1
-            )
-        }
-
-        if (hasMenuActions) {
-            DropdownMenu(
-                expanded = expandedMenu,
-                onDismissRequest = { expandedMenu = false }
-            ) {
-                if (onEdit != null) {
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        text = { Text("Düzenle") },
-                        onClick = {
-                            expandedMenu = false
-                            onEdit(tx)
-                        }
-                    )
-                }
-                if (onRepeat != null) {
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Rounded.Replay, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)) },
-                        text = { Text("Bugüne Tekrarla") },
-                        onClick = {
-                            expandedMenu = false
-                            onRepeat(tx)
-                        }
-                    )
-                }
-                if (onDelete != null) {
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)) },
-                        text = { Text("Sil", color = MaterialTheme.colorScheme.error) },
-                        onClick = {
-                            expandedMenu = false
-                            showDeleteConfirm = true
-                        }
-                    )
-                }
-            }
-        }
-    }
-
-    if (showDeleteConfirm && onDelete != null) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            shape = RoundedCornerShape(22.dp),
-            title = { Text("Gelir Kaydını Sil", fontWeight = FontWeight.Bold) },
-            text = { Text("\"${tx.title}\" kaydını silmek istediğinize emin misiniz?") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteConfirm = false
-                        onDelete(tx)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    shape = RoundedCornerShape(12.dp)
-                ) { Text("Sil", fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("İptal") }
-            }
-        )
     }
 }
