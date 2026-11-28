@@ -232,6 +232,7 @@ fun AnalyticsExecutiveHealthHero(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 212.dp)
                 .background(cardGradient)
                 .drawBehind {
                     drawCircle(
@@ -255,7 +256,12 @@ fun AnalyticsExecutiveHealthHero(
                 }
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 184.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
                 // Header Row + Health Score Badge
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -327,13 +333,9 @@ fun AnalyticsExecutiveHealthHero(
                 // Main Net Flow Number
                 Text(
                     text = "${if (netBalance > 0) "+" else ""}${currencyFormat.format(netBalance)}",
-                    style = MaterialTheme.typography.headlineLarge.copy(
-                        fontFamily = JetBrainsMonoFamily,
-                        fontFeatureSettings = "tnum",
-                        fontSize = 31.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.8).sp
-                    ),
+                    style = TabularHeroStyle,
+                    fontSize = 33.sp,
+                    lineHeight = 38.sp,
                     color = primaryText,
                     maxLines = 1,
                     softWrap = false,

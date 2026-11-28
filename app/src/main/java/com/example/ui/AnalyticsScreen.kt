@@ -263,7 +263,19 @@ fun GeneralAnalysisScreen(
         verticalArrangement = Arrangement.spacedBy(11.dp),
         contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)
     ) {
-        // 1. PERIOD SELECTOR PILLS
+        // 1. EXECUTIVE FINANCIAL HEALTH & CASHFLOW HERO
+        item(key = "analytics_cashflow_hero") {
+            AnalyticsExecutiveHealthHero(
+                periodLabel = selectedTime,
+                income = inc,
+                expense = exp,
+                saving = sav,
+                paidExpenseRatio = paidExpenseRatio,
+                currencyFormat = format
+            )
+        }
+
+        // 2. PERIOD SELECTOR PILLS
         item(key = "analytics_periods") {
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -287,18 +299,6 @@ fun GeneralAnalysisScreen(
                     }
                 }
             }
-        }
-
-        // 2. EXECUTIVE FINANCIAL HEALTH & CASHFLOW HERO
-        item(key = "analytics_cashflow_hero") {
-            AnalyticsExecutiveHealthHero(
-                periodLabel = selectedTime,
-                income = inc,
-                expense = exp,
-                saving = sav,
-                paidExpenseRatio = paidExpenseRatio,
-                currencyFormat = format
-            )
         }
 
         // 3. 2x2 EXECUTIVE PULSE KPI GRID

@@ -109,6 +109,7 @@ fun PortfolioExecutiveHeroCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 212.dp)
                 .background(cardGradient)
                 .drawBehind {
                     drawCircle(
@@ -132,7 +133,12 @@ fun PortfolioExecutiveHeroCard(
                 }
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 184.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
                 // 1. Header Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),

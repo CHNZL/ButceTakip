@@ -481,25 +481,10 @@ fun DashboardScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 600.dp),
-                contentPadding = PaddingValues(top = 2.dp, bottom = 88.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // 1. High-Contrast Customizable Live Market Terminal Strip
-                item {
-                    val activeMarketAlerts = marketPriceAlarms.count { it.isEnabled } + if (marketScheduleConfig.enabled) 1 else 0
-                    HomeLiveTickerStrip(
-                        goldPrices = goldPrices,
-                        bankRates = bankRates,
-                        ziraatRates = ziraatRates,
-                        selectedTickerKeys = homeTickerAssetKeys,
-                        isFetching = isFetchingGold || isFetchingBank || isFetchingZiraat,
-                        activeAlertsCount = activeMarketAlerts,
-                        onOpenMarketSheet = { showMarketSheet = true },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                }
-
-                // 2. Private Wealth Executive Metallic Hero Card
+                // 1. Private Wealth Executive Metallic Hero Card (aligned to exact top Y across all tabs)
                 item {
                     HomeWealthHeroCard(
                         monthLabel = currentMonthLabel,
@@ -514,6 +499,21 @@ fun DashboardScreen(
                         onOpenIncomes = { selectedTab = 1 },
                         onOpenPayments = { selectedTab = 2 },
                         onOpenSavings = { selectedTab = 3 },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                }
+
+                // 2. High-Contrast Customizable Live Market Terminal Strip
+                item {
+                    val activeMarketAlerts = marketPriceAlarms.count { it.isEnabled } + if (marketScheduleConfig.enabled) 1 else 0
+                    HomeLiveTickerStrip(
+                        goldPrices = goldPrices,
+                        bankRates = bankRates,
+                        ziraatRates = ziraatRates,
+                        selectedTickerKeys = homeTickerAssetKeys,
+                        isFetching = isFetchingGold || isFetchingBank || isFetchingZiraat,
+                        activeAlertsCount = activeMarketAlerts,
+                        onOpenMarketSheet = { showMarketSheet = true },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                 }

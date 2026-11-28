@@ -263,8 +263,8 @@ fun HistoryScreen(
                 .widthIn(max = 600.dp)
                 .padding(horizontal = 12.dp)
                 .testTag("history_screen_list"),
-            contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(11.dp)
+            contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // 1. EXECUTIVE LEDGER HERO CARD (Net Flow + 3 KPIs + PDF Export)
             item(key = "history_hero") {

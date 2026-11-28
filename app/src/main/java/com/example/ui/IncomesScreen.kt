@@ -223,7 +223,26 @@ fun IncomesScreen(
             contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // 1. COMPACT PERIOD SELECTOR CAPSULE
+            // 1. SIGNATURE METALLIC EMERALD INCOME VAULT HERO CARD (aligned to exact top Y across all tabs)
+            item {
+                IncomeExecutiveHeroCard(
+                    periodTag = if (selectedPeriod == "Bu Ay") currentMonthName else selectedPeriod.uppercase(Locale("tr", "TR")),
+                    displayedTotal = displayedTotal,
+                    displayedCount = displayedIncomes.size,
+                    regularTotal = regularTotal,
+                    extraTotal = extraTotal,
+                    totalThisMonth = totalThisMonth,
+                    totalPrevMonth = totalPrevMonth,
+                    sixMonthAvg = sixMonthActiveAvg,
+                    momPct = momPct,
+                    showMomBadge = selectedPeriod == "Bu Ay",
+                    isBalanceHidden = isBalanceHidden,
+                    onToggleVisibility = { isBalanceHidden = !isBalanceHidden },
+                    format = format
+                )
+            }
+
+            // 2. COMPACT PERIOD SELECTOR CAPSULE
             item {
                 val periods = listOf("Bu Ay", "Önceki Ay", "3 Ay", "Tümü")
                 Surface(
@@ -273,25 +292,6 @@ fun IncomesScreen(
                         }
                     }
                 }
-            }
-
-            // 2. SIGNATURE METALLIC EMERALD INCOME VAULT HERO CARD
-            item {
-                IncomeExecutiveHeroCard(
-                    periodTag = if (selectedPeriod == "Bu Ay") currentMonthName else selectedPeriod.uppercase(Locale("tr", "TR")),
-                    displayedTotal = displayedTotal,
-                    displayedCount = displayedIncomes.size,
-                    regularTotal = regularTotal,
-                    extraTotal = extraTotal,
-                    totalThisMonth = totalThisMonth,
-                    totalPrevMonth = totalPrevMonth,
-                    sixMonthAvg = sixMonthActiveAvg,
-                    momPct = momPct,
-                    showMomBadge = selectedPeriod == "Bu Ay",
-                    isBalanceHidden = isBalanceHidden,
-                    onToggleVisibility = { isBalanceHidden = !isBalanceHidden },
-                    format = format
-                )
             }
 
             // 3. COLOR-CODED QUICK ENTRY & SMART 1-TAP REPEAT ACTION BAR

@@ -102,6 +102,7 @@ fun HistoryExecutiveHeroCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 212.dp)
                 .background(cardGradient)
                 .drawBehind {
                     drawCircle(
@@ -125,7 +126,12 @@ fun HistoryExecutiveHeroCard(
                 }
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 184.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
                 // Header: Period + Record Count + PDF Export Action
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -168,11 +174,11 @@ fun HistoryExecutiveHeroCard(
                         color = coral.copy(alpha = 0.16f),
                         border = BorderStroke(0.7.dp, coral.copy(alpha = 0.42f)),
                         modifier = Modifier
-                            .heightIn(min = 32.dp)
+                            .heightIn(min = 30.dp)
                             .testTag("pdf_export_btn")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -205,13 +211,9 @@ fun HistoryExecutiveHeroCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "${if (netBalance > 0) "+" else ""}${currencyFormat.format(netBalance)}",
-                            style = MaterialTheme.typography.headlineLarge.copy(
-                                fontFamily = JetBrainsMonoFamily,
-                                fontFeatureSettings = "tnum",
-                                fontSize = 30.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = (-0.8).sp
-                            ),
+                            style = TabularHeroStyle,
+                            fontSize = 33.sp,
+                            lineHeight = 38.sp,
                             color = primaryText,
                             maxLines = 1,
                             softWrap = false,
