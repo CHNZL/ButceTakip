@@ -7,25 +7,20 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.BankRate
+import com.example.data.BesPortfolio
 import com.example.data.GoldPrice
 import com.example.data.PreferenceManager
 import com.example.data.Transaction
@@ -36,7 +31,6 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
 
 fun getCurrencyFormat(): NumberFormat {
     return com.example.util.FormatUtil.getCurrencyFormat().apply {
@@ -50,10 +44,10 @@ fun AnalyticsScreen(
     goldPrices: List<GoldPrice> = emptyList(),
     bankRates: List<BankRate> = emptyList(),
     preferenceManager: PreferenceManager? = null,
-    ziraatRates: List<BankRate> = emptyList()
+    ziraatRates: List<BankRate> = emptyList(),
+    besPortfolios: List<BesPortfolio> = emptyList()
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val borderColor = if (isDark) CyberBorderStroke else Color(0xFFE2E8F0)
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Genel Bakış, 1: Kişi, 2: Aylık Kıyas
 
     val currentMonthEnd = remember {
@@ -80,67 +74,20 @@ fun AnalyticsScreen(
                 .fillMaxSize()
                 .widthIn(max = 600.dp)
         ) {
-            // Flagship Segmented Tab Bar
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(0.8.dp, borderColor)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    val tabs = listOf(
-                        Triple(0, "Genel Bakış", Icons.Rounded.PieChart),
-                        Triple(1, "Kişi", Icons.Rounded.Groups),
-                        Triple(2, "Aylık Kıyas", Icons.Rounded.TrendingUp)
-                    )
-                    tabs.forEach { (index, title, icon) ->
-                        val isSelected = selectedTab == index
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 42.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.20f else 0.13f)
-                                    else Color.Transparent
-                                )
-                                .clickable { selectedTab = index }
-                                .testTag("analytics_tab_$index"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = title,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            AnalyticsSegmentedTopBar(
+                selectedTab = selectedTab,
+                onSelectTab = { selectedTab = it }
+            )
 
             when (selectedTab) {
-                0 -> GeneralAnalysisScreen(validTransactions, goldPrices, bankRates, preferenceManager, ziraatRates)
+                0 -> GeneralAnalysisScreen(
+                    transactions = validTransactions,
+                    goldPrices = goldPrices,
+                    bankRates = bankRates,
+                    preferenceManager = preferenceManager,
+                    ziraatRates = ziraatRates,
+                    besPortfolios = besPortfolios
+                )
                 1 -> PersonAnalysisScreen(validTransactions)
                 else -> TrendAnalysisScreen(validTransactions, isDark = isDark)
             }
@@ -154,17 +101,19 @@ fun GeneralAnalysisScreen(
     goldPrices: List<GoldPrice>,
     bankRates: List<BankRate>,
     preferenceManager: PreferenceManager?,
-    ziraatRates: List<BankRate> = emptyList()
+    ziraatRates: List<BankRate> = emptyList(),
+    besPortfolios: List<BesPortfolio> = emptyList()
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val mint = if (isDark) CyberNeonMint else Color(0xFF059669)
     val coral = if (isDark) CyberNeonCoral else Color(0xFFE11D48)
     val sky = if (isDark) CyberNeonCyan else Color(0xFF0284C7)
     val amber = if (isDark) CyberNeonOrange else Color(0xFFD97706)
-    val borderColor = if (isDark) CyberBorderStroke else Color(0xFFE2E8F0)
+    val indigo = if (isDark) CyberNeonPurple else Color(0xFF6366F1)
+    val borderColor = if (isDark) CyberBorderStroke else Color(0xFFD8E1EC)
 
     var selectedTime by remember { mutableStateOf("Bu Ay") }
-    val timeFilters = listOf("Bu Ay", "Önceki Ay", "Son 3 Ay", "Son 6 Ay", "Bu Yıl", "Tümü")
+    val timeFilters = remember { listOf("Bu Ay", "Önceki Ay", "Son 3 Ay", "Son 6 Ay", "Bu Yıl", "Tümü") }
     val format = remember { getCurrencyFormat() }
 
     val bounds = remember(selectedTime) {
@@ -177,559 +126,351 @@ fun GeneralAnalysisScreen(
     val inc = remember(filteredTx) { filteredTx.filter { it.type == TransactionType.INCOME }.sumOf { it.amount } }
     val exp = remember(filteredTx) { filteredTx.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount } }
     val sav = remember(filteredTx) { filteredTx.filter { it.type == TransactionType.SAVING }.sumOf { it.amount } }
-    val bal = inc - exp - sav
 
-    var selectedChartMode by remember { mutableIntStateOf(0) } // 0: Gider, 1: Gelir, 2: Birikim
-
-    val monthSdf = remember { SimpleDateFormat("MMM", Locale("tr", "TR")) }
-    val (sixLabels, sixIncomes, sixExpenses) = remember(transactions) {
-        val lbls = mutableListOf<String>()
-        val incs = mutableListOf<Double>()
-        val exps = mutableListOf<Double>()
-        for (i in 5 downTo 0) {
-            val cal = Calendar.getInstance().apply { add(Calendar.MONTH, -i) }
-            val start = cal.apply {
-                set(Calendar.DAY_OF_MONTH, 1)
-                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-            }.timeInMillis
-            val end = cal.apply {
-                set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH))
-                set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59)
-            }.timeInMillis
-            val mTxs = transactions.filter { it.timestamp in start..end }
-            lbls.add(monthSdf.format(Date(start)))
-            incs.add(mTxs.filter { it.type == TransactionType.INCOME }.sumOf { it.amount })
-            exps.add(mTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount })
-        }
-        Triple(lbls, incs, exps)
+    val expenseTxs = remember(filteredTx) { filteredTx.filter { it.type == TransactionType.EXPENSE } }
+    val unpaidList = remember(expenseTxs) { expenseTxs.filter { !it.isPaid } }
+    val unpaidTotal = remember(unpaidList) { unpaidList.sumOf { it.amount } }
+    val paidExpenseRatio = remember(expenseTxs, unpaidList) {
+        if (expenseTxs.isEmpty()) 1.0 else (expenseTxs.size - unpaidList.size).toDouble() / expenseTxs.size.toDouble()
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp)
-    ) {
-        // 1. PERIOD FILTER PILLS
-        item(key = "analytics_periods") {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(timeFilters) { tf ->
-                    val selected = selectedTime == tf
-                    Surface(
-                        onClick = { selectedTime = tf },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(0.8.dp, if (selected) MaterialTheme.colorScheme.primary else borderColor)
-                    ) {
-                        Text(
-                            text = tf,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // 2. EXECUTIVE CASHFLOW & HEALTH SCORE HERO
-        item(key = "analytics_cashflow_hero") {
-            val savingRate = if (inc > 0) ((sav / inc) * 100).toInt().coerceIn(0, 999) else 0
-            val healthScore = if (inc > 0) {
-                val expRatio = exp / inc
-                val savRatio = sav / inc
-                when {
-                    expRatio <= 0.6 && savRatio >= 0.2 -> 100
-                    expRatio <= 0.7 && savRatio >= 0.1 -> 80
-                    expRatio <= 0.85 -> 60
-                    expRatio < 1.0 -> 40
-                    else -> 20
-                }
-            } else 0
-            val healthColor = when {
-                healthScore >= 80 -> mint
-                healthScore >= 60 -> amber
-                healthScore > 0 -> coral
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
-            }
-            val healthLabel = when (healthScore) {
-                100 -> "Skor $healthScore · Mükemmel"
-                80 -> "Skor $healthScore · İyi"
-                60 -> "Skor $healthScore · Dengeli"
-                40 -> "Skor $healthScore · Dikkat"
-                20 -> "Skor $healthScore · Riskli"
-                else -> "Veri Bekleniyor"
-            }
-
-            val totalOutflowAndSav = maxOf(inc, exp + sav).coerceAtLeast(1.0)
-            val expRatioBar = (exp / totalOutflowAndSav).toFloat().coerceIn(0f, 1f)
-            val savRatioBar = (sav / totalOutflowAndSav).toFloat().coerceIn(0f, 1f - expRatioBar)
-            val trackColor = if (isDark) Color(0xFF1B2436) else Color(0xFFE2E8F0)
-
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(0.8.dp, borderColor),
-                shadowElevation = if (isDark) 0.dp else 1.5.dp
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.linearGradient(
-                                colors = if (isDark) {
-                                    listOf(Color(0xFF131B2A), MaterialTheme.colorScheme.surface)
-                                } else {
-                                    listOf((if (bal >= 0) mint else coral).copy(alpha = 0.05f), Color.White)
-                                }
-                            )
-                        )
-                        .padding(18.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "NET NAKİT AKIŞI · ${selectedTime.uppercase(Locale("tr", "TR"))}",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                letterSpacing = 0.8.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Surface(
-                            color = healthColor.copy(alpha = if (isDark) 0.16f else 0.11f),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = healthLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = healthColor,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Text(
-                        text = format.format(bal),
-                        style = TabularHeroStyle,
-                        color = if (bal >= 0) mint else coral
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(7.dp)
-                            .clip(CircleShape)
-                            .background(trackColor),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        if (expRatioBar > 0f) {
-                            Box(modifier = Modifier.weight(expRatioBar).fillMaxHeight().clip(CircleShape).background(coral))
-                        }
-                        if (savRatioBar > 0f) {
-                            Box(modifier = Modifier.weight(savRatioBar).fillMaxHeight().clip(CircleShape).background(sky))
-                        }
-                        val rem = (1f - expRatioBar - savRatioBar).coerceAtLeast(0f)
-                        if (rem > 0f && inc > 0) {
-                            Box(modifier = Modifier.weight(rem).fillMaxHeight().clip(CircleShape).background(mint))
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    HorizontalDivider(thickness = 0.7.dp, color = borderColor.copy(alpha = 0.8f))
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AnalyticsStatCell("Gelir", format.format(inc), mint, Modifier.weight(1f))
-                        Box(modifier = Modifier.height(26.dp).width(0.8.dp).background(borderColor))
-                        AnalyticsStatCell("Gider", format.format(exp), coral, Modifier.weight(1f))
-                        Box(modifier = Modifier.height(26.dp).width(0.8.dp).background(borderColor))
-                        AnalyticsStatCell("Birikim (%$savingRate)", format.format(sav), sky, Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-
-        // 3. SMART INSIGHTS CARD (GROUPED INSET STYLE)
-        item(key = "analytics_insights") {
-            SmartInsightsCard(
-                transactions = transactions,
-                filteredTx = filteredTx,
-                selectedTime = selectedTime,
-                inc = inc,
-                exp = exp,
-                format = format,
-                isDark = isDark
-            )
-        }
-
-        // 4. INTERACTIVE CATEGORY BREAKDOWN CARD
-        item(key = "analytics_category_donut") {
-            val palette = listOf(
-                if (isDark) CyberNeonMint else Color(0xFF059669),
-                if (isDark) CyberNeonCyan else Color(0xFF0284C7),
-                if (isDark) CyberNeonOrange else Color(0xFFD97706),
-                if (isDark) CyberNeonPurple else Color(0xFF6366F1),
-                if (isDark) CyberNeonCoral else Color(0xFFE11D48),
-                Color(0xFF0D9488)
-            )
-
-            val expenseSegments = remember(filteredTx, isDark) {
-                filteredTx.filter { it.type == TransactionType.EXPENSE }
-                    .groupBy { it.category.ifBlank { "Diğer" } }
-                    .mapValues { it.value.sumOf { tx -> tx.amount } }
-                    .toList()
-                    .sortedByDescending { it.second }
-                    .take(6)
-                    .mapIndexed { idx, (cat, amt) -> CyberDonutSegment(cat, amt, palette[idx % palette.size]) }
-            }
-
-            val incomeSegments = remember(filteredTx, isDark) {
-                filteredTx.filter { it.type == TransactionType.INCOME }
-                    .groupBy { it.category.ifBlank { "Diğer" } }
-                    .mapValues { it.value.sumOf { tx -> tx.amount } }
-                    .toList()
-                    .sortedByDescending { it.second }
-                    .take(6)
-                    .mapIndexed { idx, (cat, amt) -> CyberDonutSegment(cat, amt, palette[idx % palette.size]) }
-            }
-
-            val allSavingTxs = remember(transactions) { transactions.filter { it.type == TransactionType.SAVING } }
-            val savingValuationList = remember(allSavingTxs, goldPrices, bankRates, ziraatRates) {
-                allSavingTxs.groupBy { it.category.ifBlank { "Diğer" } }
-                    .map { (cat, txList) ->
-                        val qty = txList.sumOf { it.quantity ?: 0.0 }
-                        val livePrice = resolveCurrentUnitPrice(cat, goldPrices, bankRates, preferenceManager, ziraatRates)
-                        val latestPurchasePrice = txList.maxByOrNull { it.timestamp }?.unitPrice ?: 0.0
-                        val unitPrice = livePrice ?: latestPurchasePrice
-                        val currentValue = if (qty > 0.0 && unitPrice > 0.0) qty * unitPrice else txList.sumOf { it.amount }
-                        val paidCost = txList.sumOf { it.amount }
-                        Triple(cat, currentValue, paidCost)
-                    }
-                    .sortedByDescending { it.second }
-            }
-            val savingSegments = remember(savingValuationList, isDark) {
-                savingValuationList.take(6).mapIndexed { idx, (cat, valAmt, _) ->
-                    CyberDonutSegment(cat, valAmt, palette[idx % palette.size])
-                }
-            }
-
-            Column {
-                SettingsSectionHeader("Kategori Dağılımı")
-                SettingsGroupCard {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = if (selectedChartMode == 2) "Güncel piyasa değerine göre (Tüm Zamanlar)" else "$selectedTime içindeki dağılım",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        // Segmented switcher
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            border = BorderStroke(0.7.dp, borderColor),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(3.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                listOf(0 to "Gider", 1 to "Gelir", 2 to "Birikim").forEach { (idx, title) ->
-                                    val active = selectedChartMode == idx
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(9.dp))
-                                            .background(if (active) MaterialTheme.colorScheme.surface else Color.Transparent)
-                                            .clickable { selectedChartMode = idx }
-                                            .padding(vertical = 8.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = title,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        when (selectedChartMode) {
-                            0 -> CyberGlowDonutContent(
-                                segments = expenseSegments,
-                                totalLabel = "TOPLAM GİDER",
-                                emptyMessage = "$selectedTime döneminde gider kaydı bulunmuyor."
-                            )
-                            1 -> CyberGlowDonutContent(
-                                segments = incomeSegments,
-                                totalLabel = "TOPLAM GELİR",
-                                emptyMessage = "$selectedTime döneminde gelir kaydı bulunmuyor."
-                            )
-                            else -> {
-                                CyberGlowDonutContent(
-                                    segments = savingSegments,
-                                    totalLabel = "PORTFÖY",
-                                    emptyMessage = "Henüz kayıtlı birikim varlığı bulunmuyor."
-                                )
-                                if (savingValuationList.isNotEmpty()) {
-                                    val totalCurrent = savingValuationList.sumOf { it.second }
-                                    val totalCost = savingValuationList.sumOf { it.third }
-                                    val pnl = totalCurrent - totalCost
-                                    val pnlPct = if (totalCost > 0) (pnl / totalCost) * 100.0 else 0.0
-                                    Spacer(modifier = Modifier.height(14.dp))
-                                    HorizontalDivider(thickness = 0.7.dp, color = borderColor.copy(alpha = 0.75f))
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column {
-                                            Text("Maliyet", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(
-                                                text = format.format(totalCost),
-                                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMonoFamily, fontFeatureSettings = "tnum"),
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                        Column(horizontalAlignment = Alignment.End) {
-                                            Text("Net Getiri", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            val c = if (pnl >= 0) mint else coral
-                                            Text(
-                                                text = "${if (pnl >= 0) "+" else ""}${format.format(pnl)} (%${String.format(Locale.US, "%.1f", pnlPct)})",
-                                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMonoFamily, fontFeatureSettings = "tnum"),
-                                                fontWeight = FontWeight.Bold,
-                                                color = c
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 5. 6-MONTH BALANCE CHART
-        item(key = "analytics_six_month") {
-            CyberIncomeExpenseBalanceCard(
-                incomes = sixIncomes,
-                expenses = sixExpenses,
-                labels = sixLabels,
-                title = "Son 6 Ay Gelir & Gider Dengesi"
-            )
-        }
-    }
-}
-
-@Composable
-private fun AnalyticsStatCell(
-    label: String,
-    value: String,
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier.padding(horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleSmall.copy(
-                fontFamily = JetBrainsMonoFamily,
-                fontFeatureSettings = "tnum"
-            ),
-            fontWeight = FontWeight.Bold,
-            color = accent,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun SmartInsightsCard(
-    transactions: List<Transaction>,
-    filteredTx: List<Transaction>,
-    selectedTime: String,
-    inc: Double,
-    exp: Double,
-    format: NumberFormat,
-    isDark: Boolean
-) {
-    val mint = if (isDark) CyberNeonMint else Color(0xFF059669)
-    val coral = if (isDark) CyberNeonCoral else Color(0xFFE11D48)
-    val sky = if (isDark) CyberNeonCyan else Color(0xFF0284C7)
-    val amber = if (isDark) CyberNeonOrange else Color(0xFFD97706)
-
+    // Pulse KPI calculations
     val cal = remember { Calendar.getInstance() }
     val dayOfMonth = cal.get(Calendar.DAY_OF_MONTH).coerceAtLeast(1)
     val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH).coerceAtLeast(28)
-
-    val dailyAvg = if (selectedTime == "Bu Ay") exp / dayOfMonth else {
-        val approxDays = when (selectedTime) {
-            "Önceki Ay" -> 30
-            "Son 3 Ay" -> 90
-            "Son 6 Ay" -> 180
-            "Bu Yıl" -> cal.get(Calendar.DAY_OF_YEAR).coerceAtLeast(1)
-            else -> 30
+    val dailyBurnRate = remember(exp, selectedTime) {
+        if (exp <= 0.0) 0.0 else if (selectedTime == "Bu Ay") exp / dayOfMonth else {
+            val approxDays = when (selectedTime) {
+                "Önceki Ay" -> 30
+                "Son 3 Ay" -> 90
+                "Son 6 Ay" -> 180
+                "Bu Yıl" -> cal.get(Calendar.DAY_OF_YEAR).coerceAtLeast(1)
+                else -> 30
+            }
+            exp / approxDays
         }
-        exp / approxDays
     }
-    val projectedMonthEnd = if (selectedTime == "Bu Ay") dailyAvg * daysInMonth else 0.0
-
-    val topExpenseCat = remember(filteredTx) {
-        filteredTx.filter { it.type == TransactionType.EXPENSE }
-            .groupBy { it.category.ifBlank { "Diğer" } }
-            .mapValues { it.value.sumOf { tx -> tx.amount } }
-            .maxByOrNull { it.value }
-    }
-
-    val unpaidList = remember(filteredTx) {
-        filteredTx.filter { it.type == TransactionType.EXPENSE && !it.isPaid }
-    }
-    val unpaidSum = remember(unpaidList) { unpaidList.sumOf { it.amount } }
+    val projectedMonthEnd = if (selectedTime == "Bu Ay" && dailyBurnRate > 0.0) dailyBurnRate * daysInMonth else null
+    val isWithinBudget = if (projectedMonthEnd != null && inc > 0.0) projectedMonthEnd <= inc else null
 
     val prevMonthExpense = remember(transactions) {
         val prevBounds = getTimeBounds("Önceki Ay")
         transactions.filter { it.type == TransactionType.EXPENSE && it.timestamp in prevBounds.first until prevBounds.second }
             .sumOf { it.amount }
     }
+    val prevMonthDiffPct = remember(selectedTime, exp, prevMonthExpense) {
+        if (selectedTime == "Bu Ay" && prevMonthExpense > 0.0 && exp > 0.0) {
+            (((exp - prevMonthExpense) / prevMonthExpense) * 100.0).toInt()
+        } else null
+    }
 
-    Column {
-        SettingsSectionHeader("Akıllı Finansal Özet")
-        SettingsGroupCard {
-            if (exp <= 0.0 && inc <= 0.0) {
-                Text(
-                    text = "Bu dönemde henüz işlem yok. Gelir ve gider ekledikçe harcama hızı, ay sonu tahmini ve kategori payları burada otomatik hesaplanır.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp)
-                )
-            } else {
-                val insights = buildList {
-                    if (exp > 0.0) {
-                        val subtitle = if (selectedTime == "Bu Ay") {
-                            val fitText = if (inc > 0 && projectedMonthEnd > inc) " · Geliri aşabilir" else if (inc > 0) " · Bütçe içinde" else ""
-                            "Ay sonu tahmini: ${format.format(projectedMonthEnd)}$fitText"
-                        } else {
-                            "Seçili dönem ortalama günlük harcama"
-                        }
-                        add(Triple(Icons.Rounded.Speed to sky, "Günlük Hız: ${format.format(dailyAvg)} / gün", subtitle))
-                    }
-                    if (topExpenseCat != null && exp > 0.0) {
-                        val sharePct = ((topExpenseCat.value / exp) * 100).toInt()
-                        add(Triple(Icons.Rounded.LocalFireDepartment to amber, "En Yüksek Gider: ${topExpenseCat.key} (%$sharePct)", "Toplam ${format.format(topExpenseCat.value)} harcama bu kalemde"))
-                    }
-                    if (selectedTime == "Bu Ay" && prevMonthExpense > 0.0 && exp > 0.0) {
-                        val diffPct = (((exp - prevMonthExpense) / prevMonthExpense) * 100).toInt()
-                        val isLower = diffPct <= 0
-                        add(
-                            Triple(
-                                (if (isLower) Icons.Rounded.TrendingDown else Icons.Rounded.TrendingUp) to (if (isLower) mint else coral),
-                                if (isLower) "Geçen Aya Göre %${abs(diffPct)} Tasarruf" else "Geçen Aya Göre %$diffPct Artış",
-                                "Önceki ay toplam gideri: ${format.format(prevMonthExpense)}"
-                            )
-                        )
-                    }
-                    add(
-                        Triple(
-                            (if (unpaidList.isEmpty()) Icons.Rounded.CheckCircle else Icons.Rounded.Schedule) to (if (unpaidList.isEmpty()) mint else amber),
-                            if (unpaidList.isEmpty()) "Bekleyen Ödeme Yok" else "${unpaidList.size} Bekleyen Ödeme (${format.format(unpaidSum)})",
-                            if (unpaidList.isEmpty()) "Bu dönemdeki tüm gider kayıtları ödendi işaretli" else "Ödemeler sekmesinden tek dokunuşla kapatabilirsiniz"
-                        )
-                    )
-                }
+    val topExpenseEntry = remember(expenseTxs) {
+        expenseTxs.groupBy { it.category.ifBlank { "Diğer" } }
+            .mapValues { it.value.sumOf { tx -> tx.amount } }
+            .maxByOrNull { it.value }
+    }
+    val topExpenseSharePct = if (topExpenseEntry != null && exp > 0.0) {
+        ((topExpenseEntry.value / exp) * 100.0).toInt()
+    } else 0
 
-                insights.forEachIndexed { idx, (iconPair, title, subtitle) ->
-                    InsightInsetRow(
-                        icon = iconPair.first,
-                        tint = iconPair.second,
-                        title = title,
-                        subtitle = subtitle
-                    )
-                    if (idx != insights.lastIndex) {
-                        SettingsInsetDivider()
+    // Unified Portfolio Snapshot (100% synced with Anasayfa & Birikim — including vested BES!)
+    val portfolioSnapshot = remember(transactions, besPortfolios, goldPrices, bankRates, ziraatRates) {
+        calculatePortfolioSnapshot(
+            transactions = transactions,
+            besPortfolios = besPortfolios,
+            goldPrices = goldPrices,
+            bankRates = bankRates,
+            ziraatRates = ziraatRates,
+            preferenceManager = preferenceManager
+        )
+    }
+
+    var selectedChartMode by remember { mutableIntStateOf(0) } // 0: Gider, 1: Gelir, 2: Birikim
+
+    val palette = remember(isDark) {
+        listOf(mint, sky, amber, indigo, coral, Color(0xFF0D9488), Color(0xFFEC4899))
+    }
+
+    val expenseItems = remember(filteredTx, palette) {
+        filteredTx.filter { it.type == TransactionType.EXPENSE }
+            .groupBy { it.category.ifBlank { "Diğer" } }
+            .map { (cat, list) -> Triple(cat, list.sumOf { it.amount }, list.size) }
+            .sortedByDescending { it.second }
+            .take(7)
+            .mapIndexed { idx, (cat, amt, count) ->
+                AnalyticsCategoryItem(cat, amt, count, palette[idx % palette.size])
+            }
+    }
+
+    val incomeItems = remember(filteredTx, palette) {
+        filteredTx.filter { it.type == TransactionType.INCOME }
+            .groupBy { it.category.ifBlank { "Diğer" } }
+            .map { (cat, list) -> Triple(cat, list.sumOf { it.amount }, list.size) }
+            .sortedByDescending { it.second }
+            .take(7)
+            .mapIndexed { idx, (cat, amt, count) ->
+                AnalyticsCategoryItem(cat, amt, count, palette[idx % palette.size])
+            }
+    }
+
+    val savingItems = remember(portfolioSnapshot, palette) {
+        val raw = mutableListOf<Triple<String, Double, String>>()
+        portfolioSnapshot.assetSummaries.forEach { asset ->
+            val roiSign = if (asset.profitLoss >= 0) "+" else ""
+            val roiStr = "$roiSign%${String.format(Locale.US, "%.1f", asset.profitLossPercent)}"
+            raw.add(Triple(asset.category, asset.currentValue, "Getiri: $roiStr"))
+        }
+        if (portfolioSnapshot.besTotalValue > 0.0) {
+            val besPnl = portfolioSnapshot.besTotalValue - portfolioSnapshot.besPaid
+            val besPct = if (portfolioSnapshot.besPaid > 0.0) (besPnl / portfolioSnapshot.besPaid) * 100.0 else 0.0
+            val sign = if (besPnl >= 0) "+" else ""
+            raw.add(Triple("BES Portföyü", portfolioSnapshot.besTotalValue, "Hak edişli · $sign%${String.format(Locale.US, "%.1f", besPct)}"))
+        }
+        raw.sortedByDescending { it.second }
+            .take(7)
+            .mapIndexed { idx, (name, value, sub) ->
+                AnalyticsCategoryItem(name, value, 1, palette[idx % palette.size], subtitle = sub)
+            }
+    }
+
+    // 6-Month Cashflow + Saving Data Points
+    val monthSdf = remember { SimpleDateFormat("MMM", Locale("tr", "TR")) }
+    val sixMonthPoints = remember(transactions) {
+        (5 downTo 0).map { i ->
+            val mCal = Calendar.getInstance().apply { add(Calendar.MONTH, -i) }
+            val start = mCal.apply {
+                set(Calendar.DAY_OF_MONTH, 1)
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            val end = mCal.apply {
+                set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH))
+                set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59)
+            }.timeInMillis
+            val mTxs = transactions.filter { it.timestamp in start..end }
+            AnalyticsMonthPoint(
+                label = monthSdf.format(Date(start)).replaceFirstChar { it.titlecase(Locale("tr", "TR")) },
+                income = mTxs.filter { it.type == TransactionType.INCOME }.sumOf { it.amount },
+                expense = mTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount },
+                saving = mTxs.filter { it.type == TransactionType.SAVING }.sumOf { it.amount }
+            )
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(11.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)
+    ) {
+        // 1. PERIOD SELECTOR PILLS
+        item(key = "analytics_periods") {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                items(timeFilters) { tf ->
+                    val selected = selectedTime == tf
+                    Surface(
+                        onClick = { selectedTime = tf },
+                        shape = RoundedCornerShape(11.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primary else if (isDark) Color(0xFF141C2B) else Color.White,
+                        border = BorderStroke(0.9.dp, if (selected) MaterialTheme.colorScheme.primary else borderColor)
+                    ) {
+                        Text(
+                            text = tf,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                        )
                     }
                 }
             }
+        }
+
+        // 2. EXECUTIVE FINANCIAL HEALTH & CASHFLOW HERO
+        item(key = "analytics_cashflow_hero") {
+            AnalyticsExecutiveHealthHero(
+                periodLabel = selectedTime,
+                income = inc,
+                expense = exp,
+                saving = sav,
+                paidExpenseRatio = paidExpenseRatio,
+                currencyFormat = format
+            )
+        }
+
+        // 3. 2x2 EXECUTIVE PULSE KPI GRID
+        item(key = "analytics_pulse_grid") {
+            AnalyticsPulseKpiGrid(
+                dailyBurnRate = dailyBurnRate,
+                projectedMonthEnd = projectedMonthEnd,
+                isWithinBudget = isWithinBudget,
+                prevMonthDiffPct = prevMonthDiffPct,
+                prevMonthExpense = prevMonthExpense,
+                topExpenseCategory = topExpenseEntry?.key,
+                topExpenseAmount = topExpenseEntry?.value ?: 0.0,
+                topExpenseSharePct = topExpenseSharePct,
+                unpaidCount = unpaidList.size,
+                unpaidTotal = unpaidTotal,
+                currencyFormat = format
+            )
+        }
+
+        // 4. INTERACTIVE CATEGORY BREAKDOWN (GİDER / GELİR / BİRİKİM)
+        item(key = "analytics_category_breakdown") {
+            val activeAccent = when (selectedChartMode) {
+                0 -> coral
+                1 -> mint
+                else -> sky
+            }
+            val activeItems = when (selectedChartMode) {
+                0 -> expenseItems
+                1 -> incomeItems
+                else -> savingItems
+            }
+            val activeTotalLabel = when (selectedChartMode) {
+                0 -> "TOPLAM GİDER"
+                1 -> "TOPLAM GELİR"
+                else -> "TOPLAM PORTFÖY"
+            }
+            val activeSubtitle = if (selectedChartMode == 2) {
+                "Güncel piyasa + hak edişli BES değeri"
+            } else {
+                "$selectedTime · dokunarak kalem detayını gör"
+            }
+            val activeEmpty = when (selectedChartMode) {
+                0 -> "$selectedTime döneminde gider kaydı bulunmuyor."
+                1 -> "$selectedTime döneminde gelir kaydı bulunmuyor."
+                else -> "Henüz kayıtlı birikim veya BES varlığı bulunmuyor."
+            }
+
+            AnalyticsCategoryBreakdownCard(
+                title = "Kategori Dağılımı",
+                subtitle = activeSubtitle,
+                items = activeItems,
+                totalLabel = activeTotalLabel,
+                emptyMessage = activeEmpty,
+                currencyFormat = format,
+                headerAccent = activeAccent,
+                modeSwitcher = {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isDark) Color(0xFF0D131F) else Color(0xFFF3F6FB),
+                        border = BorderStroke(0.7.dp, borderColor),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            listOf(
+                                Triple(0, "Gider", coral),
+                                Triple(1, "Gelir", mint),
+                                Triple(2, "Birikim", sky)
+                            ).forEach { (idx, label, accent) ->
+                                val active = selectedChartMode == idx
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(if (active) accent.copy(alpha = if (isDark) 0.22f else 0.14f) else Color.Transparent)
+                                        .clickable { selectedChartMode = idx }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                footerContent = if (selectedChartMode == 2 && portfolioSnapshot.totalCurrentValue > 0.0) {
+                    {
+                        val pnl = portfolioSnapshot.totalProfitLoss
+                        val pnlPct = portfolioSnapshot.totalProfitLossPercent
+                        val pnlColor = if (pnl >= 0) mint else coral
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PortfolioMiniFooterWell(
+                                label = "Maliyet",
+                                value = format.format(portfolioSnapshot.totalPaidAll),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            PortfolioMiniFooterWell(
+                                label = "Güncel Değer",
+                                value = format.format(portfolioSnapshot.totalCurrentValue),
+                                color = sky,
+                                modifier = Modifier.weight(1f)
+                            )
+                            PortfolioMiniFooterWell(
+                                label = "Net Getiri",
+                                value = "${if (pnl >= 0) "+" else ""}%${String.format(Locale.US, "%.1f", pnlPct)}",
+                                color = pnlColor,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                } else null
+            )
+        }
+
+        // 5. INTERACTIVE 6-MONTH CASHFLOW & SAVINGS CHART
+        item(key = "analytics_six_month_flow") {
+            AnalyticsSixMonthFlowCard(
+                months = sixMonthPoints,
+                currencyFormat = format
+            )
         }
     }
 }
 
 @Composable
-private fun InsightInsetRow(
-    icon: ImageVector,
-    tint: Color,
-    title: String,
-    subtitle: String
+private fun PortfolioMiniFooterWell(
+    label: String,
+    value: String,
+    color: Color,
+    modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(11.dp),
+        color = if (isDark) Color(0xFF0D131F) else Color(0xFFF8FAFC),
+        border = BorderStroke(0.7.dp, if (isDark) Color(0xFF1F2B42) else Color(0xFFE6ECF4))
     ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(tint.copy(alpha = if (isDark) 0.16f else 0.11f)),
-            contentAlignment = Alignment.Center
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
+                text = value,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = JetBrainsMonoFamily,
+                    fontFeatureSettings = "tnum"
+                ),
+                fontWeight = FontWeight.Bold,
+                color = color,
+                maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -744,7 +485,7 @@ fun PersonAnalysisScreen(transactions: List<Transaction>) {
     val sky = if (isDark) CyberNeonCyan else Color(0xFF0284C7)
     val amber = if (isDark) CyberNeonOrange else Color(0xFFD97706)
     val indigo = if (isDark) CyberNeonPurple else Color(0xFF6366F1)
-    val borderColor = if (isDark) CyberBorderStroke else Color(0xFFE2E8F0)
+    val borderColor = if (isDark) CyberBorderStroke else Color(0xFFD8E1EC)
 
     val persons = remember(transactions) {
         listOf("Tümü") + transactions.mapNotNull { it.person }.filter { it.isNotBlank() }.distinct().sorted()
@@ -753,28 +494,41 @@ fun PersonAnalysisScreen(transactions: List<Transaction>) {
     var selectedTime by remember { mutableStateOf("Bu Ay") }
     var selectedType by remember { mutableStateOf(TransactionType.EXPENSE) }
     val format = remember { getCurrencyFormat() }
-    val timeFilters = listOf("Bu Ay", "Önceki Ay", "Son 3 Ay", "Son 6 Ay", "Bu Yıl", "Tümü")
+    val timeFilters = remember { listOf("Bu Ay", "Önceki Ay", "Son 3 Ay", "Son 6 Ay", "Bu Yıl", "Tümü") }
 
     val bounds = remember(selectedTime) {
         if (selectedTime == "Tümü") Pair(0L, Long.MAX_VALUE) else getTimeBounds(selectedTime)
     }
-    val filteredTxs = remember(transactions, selectedPerson, selectedType, bounds) {
-        transactions.filter {
-            val personOk = selectedPerson == "Tümü" || it.person == selectedPerson
-            personOk && it.type == selectedType && it.timestamp in bounds.first until bounds.second
-        }
+
+    val periodTypeTxs = remember(transactions, selectedType, bounds) {
+        transactions.filter { it.type == selectedType && it.timestamp in bounds.first until bounds.second }
+    }
+    val allPersonsTotal = remember(periodTypeTxs) { periodTypeTxs.sumOf { it.amount } }
+
+    val filteredTxs = remember(periodTypeTxs, selectedPerson) {
+        if (selectedPerson == "Tümü") periodTypeTxs else periodTypeTxs.filter { it.person == selectedPerson }
     }
     val totalAmount = remember(filteredTxs) { filteredTxs.sumOf { it.amount } }
     val avgAmount = if (filteredTxs.isNotEmpty()) totalAmount / filteredTxs.size else 0.0
+    val shareOfAllPct = if (selectedPerson != "Tümü" && allPersonsTotal > 0.0) {
+        ((totalAmount / allPersonsTotal) * 100.0).toInt()
+    } else null
 
-    val palette = listOf(coral, sky, amber, indigo, mint)
-    val categorySegments = remember(filteredTxs, isDark) {
-        filteredTxs.groupBy { it.category.ifBlank { "Diğer" } }
-            .mapValues { it.value.sumOf { tx -> tx.amount } }
-            .toList()
+    val personComparisonRows = remember(periodTypeTxs) {
+        periodTypeTxs.groupBy { it.person?.takeIf { p -> p.isNotBlank() } ?: "Belirtilmemiş" }
+            .map { (name, list) -> Triple(name, list.sumOf { it.amount }, list.size) }
             .sortedByDescending { it.second }
-            .take(6)
-            .mapIndexed { idx, (cat, amt) -> CyberDonutSegment(cat, amt, palette[idx % palette.size]) }
+    }
+
+    val palette = remember(isDark) { listOf(coral, sky, amber, indigo, mint, Color(0xFF0D9488)) }
+    val categoryItems = remember(filteredTxs, palette) {
+        filteredTxs.groupBy { it.category.ifBlank { "Diğer" } }
+            .map { (cat, list) -> Triple(cat, list.sumOf { it.amount }, list.size) }
+            .sortedByDescending { it.second }
+            .take(7)
+            .mapIndexed { idx, (cat, amt, count) ->
+                AnalyticsCategoryItem(cat, amt, count, palette[idx % palette.size])
+            }
     }
 
     val activeAccent = when (selectedType) {
@@ -782,31 +536,36 @@ fun PersonAnalysisScreen(transactions: List<Transaction>) {
         TransactionType.EXPENSE -> coral
         TransactionType.SAVING -> sky
     }
+    val typeLabel = when (selectedType) {
+        TransactionType.INCOME -> "TOPLAM GELİR"
+        TransactionType.EXPENSE -> "TOPLAM HARCAMA"
+        TransactionType.SAVING -> "TOPLAM BİRİKİM"
+    }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp)
+            .padding(horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(11.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)
     ) {
-        // 1. PERSON CHIPS
+        // 1. PERSON FILTER CHIPS
         item(key = "person_chips") {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 items(persons) { person ->
                     val selected = selectedPerson == person
                     Surface(
                         onClick = { selectedPerson = person },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(0.8.dp, if (selected) MaterialTheme.colorScheme.primary else borderColor)
+                        shape = RoundedCornerShape(11.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primary else if (isDark) Color(0xFF141C2B) else Color.White,
+                        border = BorderStroke(0.9.dp, if (selected) MaterialTheme.colorScheme.primary else borderColor)
                     ) {
                         Text(
                             text = person,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
                         )
                     }
                 }
@@ -815,11 +574,11 @@ fun PersonAnalysisScreen(transactions: List<Transaction>) {
 
         // 2. TYPE SEGMENTED CONTROL + PERIOD PILLS
         item(key = "person_type_and_time") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.8.dp, borderColor),
+                    color = if (isDark) Color(0xFF141C2B) else Color.White,
+                    border = BorderStroke(0.9.dp, borderColor),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -843,7 +602,7 @@ fun PersonAnalysisScreen(transactions: List<Transaction>) {
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(9.dp))
-                                    .background(if (active) tabColor.copy(alpha = if (isDark) 0.20f else 0.12f) else Color.Transparent)
+                                    .background(if (active) tabColor.copy(alpha = if (isDark) 0.22f else 0.13f) else Color.Transparent)
                                     .clickable { selectedType = type }
                                     .padding(vertical = 8.dp),
                                 contentAlignment = Alignment.Center
@@ -865,8 +624,8 @@ fun PersonAnalysisScreen(transactions: List<Transaction>) {
                         Surface(
                             onClick = { selectedTime = tf },
                             shape = RoundedCornerShape(10.dp),
-                            color = if (selected) activeAccent.copy(alpha = if (isDark) 0.20f else 0.12f) else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(0.7.dp, if (selected) activeAccent else borderColor)
+                            color = if (selected) activeAccent.copy(alpha = if (isDark) 0.20f else 0.12f) else if (isDark) Color(0xFF141C2B) else Color.White,
+                            border = BorderStroke(0.8.dp, if (selected) activeAccent else borderColor)
                         ) {
                             Text(
                                 text = tf,
@@ -881,133 +640,149 @@ fun PersonAnalysisScreen(transactions: List<Transaction>) {
             }
         }
 
-        // 3. EXECUTIVE KPI HERO CARD
+        // 3. PERSON EXECUTIVE HERO KPI
         item(key = "person_kpi") {
-            val typeLabel = when (selectedType) {
-                TransactionType.INCOME -> "TOPLAM GELİR"
-                TransactionType.EXPENSE -> "TOPLAM HARCAMA"
-                TransactionType.SAVING -> "TOPLAM BİRİKİM"
-            }
-            SettingsGroupCard {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${selectedPerson.uppercase(Locale("tr", "TR"))} · $typeLabel",
-                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp, fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = format.format(totalAmount),
-                            style = MaterialTheme.typography.headlineMedium.copy(
-                                fontFamily = JetBrainsMonoFamily,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            fontWeight = FontWeight.ExtraBold,
-                            color = activeAccent
-                        )
+            PersonExecutiveKpiCard(
+                personName = selectedPerson,
+                typeLabel = typeLabel,
+                totalAmount = totalAmount,
+                txCount = filteredTxs.size,
+                avgAmount = avgAmount,
+                shareOfAllPct = shareOfAllPct,
+                accent = activeAccent,
+                currencyFormat = format
+            )
+        }
+
+        // 4. ALL-PERSONS COMPARISON CARD (when viewing "Tümü" with >1 person)
+        if (selectedPerson == "Tümü" && personComparisonRows.size > 1) {
+            item(key = "person_comparison_share") {
+                PersonComparisonShareCard(
+                    personTotals = personComparisonRows,
+                    accent = activeAccent,
+                    currencyFormat = format,
+                    onSelectPerson = { clicked ->
+                        if (persons.contains(clicked)) selectedPerson = clicked
                     }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "${filteredTxs.size} işlem",
-                            style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMonoFamily, fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Ort. ${format.format(avgAmount)}",
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFamily, fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                )
             }
         }
 
-        // 4. CATEGORY BREAKDOWN
-        item(key = "person_donut") {
-            Column {
-                SettingsSectionHeader("Kategori Dağılımı")
-                SettingsGroupCard {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        CyberGlowDonutContent(
-                            segments = categorySegments,
-                            totalLabel = "SEÇİLİ DÖNEM",
-                            emptyMessage = "Seçilen kişi ve dönemde kayıt bulunamadı."
-                        )
-                    }
-                }
-            }
+        // 5. CATEGORY BREAKDOWN
+        item(key = "person_category_breakdown") {
+            AnalyticsCategoryBreakdownCard(
+                title = "Kategori Dağılımı",
+                subtitle = "$selectedPerson · $selectedTime",
+                items = categoryItems,
+                totalLabel = "SEÇİLİ DÖNEM",
+                emptyMessage = "Seçilen kişi ve dönemde kayıt bulunamadı.",
+                currencyFormat = format,
+                headerAccent = activeAccent
+            )
         }
 
-        // 5. TOP TRANSACTIONS IN SINGLE GROUPED CARD
+        // 6. TOP TRANSACTIONS LEDGER CARD
         val topTxs = filteredTxs.sortedByDescending { it.amount }.take(6)
         if (topTxs.isNotEmpty()) {
             item(key = "person_top_txs") {
                 val sdf = remember { SimpleDateFormat("dd MMM yyyy", Locale("tr", "TR")) }
-                Column {
-                    SettingsSectionHeader("En Büyük İşlemler")
-                    SettingsGroupCard {
-                        topTxs.forEachIndexed { idx, tx ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(activeAccent.copy(alpha = if (isDark) 0.16f else 0.11f)),
-                                    contentAlignment = Alignment.Center
+                val cardBg = if (isDark) Color(0xFF141C2B) else Color.White
+                val wellBg = if (isDark) Color(0xFF0D131F) else Color(0xFFF8FAFC)
+                val wellBorder = if (isDark) Color(0xFF1F2B42) else Color(0xFFE6ECF4)
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = cardBg,
+                    border = BorderStroke(0.9.dp, borderColor),
+                    shadowElevation = if (isDark) 0.dp else 1.5.dp
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(activeAccent.copy(alpha = if (isDark) 0.10f else 0.06f))
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "En Büyük İşlemler",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "İlk ${topTxs.size}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = activeAccent
+                            )
+                        }
+                        HorizontalDivider(thickness = 0.7.dp, color = borderColor.copy(alpha = 0.8f))
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            topTxs.forEachIndexed { idx, tx ->
+                                Surface(
+                                    shape = RoundedCornerShape(13.dp),
+                                    color = wellBg,
+                                    border = BorderStroke(0.7.dp, wellBorder),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(
-                                        text = "${idx + 1}",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFamily),
-                                        fontWeight = FontWeight.Bold,
-                                        color = activeAccent
-                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 11.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(30.dp)
+                                                .clip(RoundedCornerShape(9.dp))
+                                                .background(activeAccent.copy(alpha = if (isDark) 0.18f else 0.12f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "${idx + 1}",
+                                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFamily),
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = activeAccent
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = tx.title,
+                                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp),
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${tx.category} · ${sdf.format(Date(tx.timestamp))}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = format.format(tx.amount),
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontFamily = JetBrainsMonoFamily,
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            fontWeight = FontWeight.Bold,
+                                            color = activeAccent,
+                                            softWrap = false,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = tx.title,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "${tx.category} · ${sdf.format(Date(tx.timestamp))}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = format.format(tx.amount),
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontFamily = JetBrainsMonoFamily,
-                                        fontFeatureSettings = "tnum"
-                                    ),
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            if (idx != topTxs.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 60.dp, end = 14.dp),
-                                    thickness = 0.6.dp,
-                                    color = borderColor.copy(alpha = 0.7f)
-                                )
                             }
                         }
                     }

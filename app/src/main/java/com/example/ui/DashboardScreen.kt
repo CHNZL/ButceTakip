@@ -826,7 +826,8 @@ fun DashboardScreen(
                     goldPrices = goldPrices,
                     bankRates = bankRates,
                     preferenceManager = viewModel.preferenceManager,
-                    ziraatRates = ziraatRates
+                    ziraatRates = ziraatRates,
+                    besPortfolios = uiState.besPortfolios
                 )
             }
         } else if (selectedTab == 6) {
