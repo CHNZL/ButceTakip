@@ -112,6 +112,9 @@ class BudgetViewModel(
     private val _isSyncingCloud = MutableStateFlow(false)
     val isSyncingCloud = _isSyncingCloud.asStateFlow()
 
+    private val _lastCloudSyncError = MutableStateFlow<String?>(null)
+    val lastCloudSyncError = _lastCloudSyncError.asStateFlow()
+
     private val _homeTickerAssetKeys = MutableStateFlow(preferenceManager.homeTickerAssetKeys)
     val homeTickerAssetKeys = _homeTickerAssetKeys.asStateFlow()
 
@@ -903,36 +906,66 @@ class BudgetViewModel(
     }
 
     fun logout() {
+        CloudSyncManager.signOut()
         preferenceManager.userId = ""
         preferenceManager.lastCloudSyncAt = 0L
         _currentUserId.value = ""
         _lastCloudSyncAt.value = 0L
+        _lastCloudSyncError.value = null
         viewModelScope.launch {
             repository.clearAllData()
         }
     }
 
-    fun syncToCloudNow(onResult: (Boolean, String) -> Unit) {
+    fun syncToCloudNow(
+        beforeBackup: (suspend () -> Unit)? = null,
+        onResult: (Boolean, String) -> Unit
+    ) {
         val userId = preferenceManager.userId
         if (userId.isBlank() || userId == "offline_user") {
-            onResult(false, "Bulut eşitleme için Google hesabınızla giriş yapın.")
+            val msg = "Bulut eşitleme için Google hesabınızla giriş yapın."
+            _lastCloudSyncError.value = msg
+            onResult(false, msg)
             return
         }
         if (!initCloud()) {
-            onResult(false, "Bulut servisi şu an yapılandırılmamış.")
+            val msg = CloudSyncManager.lastInitError ?: "Bulut servisi şu an yapılandırılmamış."
+            _lastCloudSyncError.value = msg
+            onResult(false, msg)
             return
         }
         if (_isSyncingCloud.value) return
         _isSyncingCloud.value = true
+        _lastCloudSyncError.value = null
         viewModelScope.launch {
             try {
-                val ok = performCloudBackup(userId)
-                withContext(Dispatchers.Main) {
-                    if (ok) {
-                        onResult(true, "Tüm verileriniz buluta başarıyla yedeklendi.")
-                    } else {
-                        onResult(false, "Bulut yedeklemesi başarısız oldu. İnternet bağlantınızı kontrol edin.")
+                if (!CloudSyncManager.isFirebaseSignedIn() && beforeBackup != null) {
+                    try {
+                        beforeBackup()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Proceed to Firestore attempt; error mapper will provide exact details if auth is required
                     }
+                }
+                val result = performCloudBackup(userId)
+                withContext(Dispatchers.Main) {
+                    when (result) {
+                        is com.example.data.CloudSyncResult.Success -> {
+                            onResult(true, "Tüm verileriniz buluta başarıyla yedeklendi.")
+                        }
+                        is com.example.data.CloudSyncResult.Failure -> {
+                            onResult(false, result.userMessage)
+                        }
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = "Bulut yedekleme hatası: ${e.localizedMessage ?: e.javaClass.simpleName}"
+                _lastCloudSyncError.value = msg
+                withContext(Dispatchers.Main) {
+                    onResult(false, msg)
                 }
             } finally {
                 _isSyncingCloud.value = false
@@ -940,34 +973,40 @@ class BudgetViewModel(
         }
     }
 
-    private suspend fun performCloudBackup(userId: String): Boolean {
-        val txs = repository.allTransactions.first()
-        val savings = repository.allSavings.first()
-        val besList = repository.besPortfolios.first()
-        val allCats = repository.getCategoriesByType("INCOME").first() +
-            repository.getCategoriesByType("EXPENSE").first() +
-            repository.getCategoriesByType("SAVING").first()
-        val ppl = repository.allPersons.first()
-        val rulesJson = com.example.data.MonthlyExpectedPaymentRule.listToJsonString(preferenceManager.monthlyPaymentRules)
+    private suspend fun performCloudBackup(userId: String): com.example.data.CloudSyncResult =
+        withContext(Dispatchers.IO) {
+            val txs = repository.allTransactions.first()
+            val savings = repository.allSavings.first()
+            val besList = repository.besPortfolios.first()
+            val allCats = repository.getCategoriesByType("INCOME").first() +
+                repository.getCategoriesByType("EXPENSE").first() +
+                repository.getCategoriesByType("SAVING").first()
+            val ppl = repository.allPersons.first()
+            val rulesJson = com.example.data.MonthlyExpectedPaymentRule.listToJsonString(preferenceManager.monthlyPaymentRules)
 
-        val data = mapOf(
-            "transactions" to txs,
-            "categories" to allCats,
-            "persons" to ppl,
-            "savings" to savings,
-            "besPortfolios" to besList,
-            "monthlyPaymentRulesJson" to rulesJson,
-            "updatedAt" to System.currentTimeMillis()
-        )
+            val data = CloudSyncManager.buildBackupPayload(
+                transactions = txs,
+                categories = allCats,
+                persons = ppl,
+                savings = savings,
+                besPortfolios = besList,
+                monthlyPaymentRulesJson = rulesJson
+            )
 
-        val success = CloudSyncManager.backupData(userId, data)
-        if (success) {
-            val now = System.currentTimeMillis()
-            preferenceManager.lastCloudSyncAt = now
-            _lastCloudSyncAt.value = now
+            val result = CloudSyncManager.backupDataDetailed(userId, data)
+            when (result) {
+                is com.example.data.CloudSyncResult.Success -> {
+                    val now = System.currentTimeMillis()
+                    preferenceManager.lastCloudSyncAt = now
+                    _lastCloudSyncAt.value = now
+                    _lastCloudSyncError.value = null
+                }
+                is com.example.data.CloudSyncResult.Failure -> {
+                    _lastCloudSyncError.value = result.userMessage
+                }
+            }
+            result
         }
-        return success
-    }
 
     private fun backupToCloudSilently() {
         val userId = preferenceManager.userId
@@ -975,7 +1014,13 @@ class BudgetViewModel(
         if (!initCloud()) return
 
         viewModelScope.launch {
-            performCloudBackup(userId)
+            try {
+                performCloudBackup(userId)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Silent background backup should never crash UI
+            }
         }
     }
 

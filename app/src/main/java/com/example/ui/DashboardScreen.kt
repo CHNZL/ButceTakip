@@ -83,6 +83,7 @@ fun DashboardScreen(
     val persons by viewModel.persons.collectAsStateWithLifecycle()
     val lastCloudSyncAt by viewModel.lastCloudSyncAt.collectAsStateWithLifecycle()
     val isSyncingCloud by viewModel.isSyncingCloud.collectAsStateWithLifecycle()
+    val lastCloudSyncError by viewModel.lastCloudSyncError.collectAsStateWithLifecycle()
     val homeTickerAssetKeys by viewModel.homeTickerAssetKeys.collectAsStateWithLifecycle()
     val isHomeTickerCustomized by viewModel.isHomeTickerCustomized.collectAsStateWithLifecycle()
 
@@ -114,6 +115,13 @@ fun DashboardScreen(
 
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(currentUserId) {
+        if (currentUserId.isNotBlank() && currentUserId != "offline_user" && !com.example.data.CloudSyncManager.isFirebaseSignedIn()) {
+            val activityContext = context.findActivity() ?: context
+            authViewModel?.ensureFirebaseSessionSilently(activityContext)
+        }
+    }
     val appUpdater = remember { AppUpdater(context) }
     var updateDialogState by remember { mutableStateOf<UpdateDialogState?>(null) }
 
@@ -877,11 +885,19 @@ fun DashboardScreen(
             isCloudAuthenticated = isOnlineAccount,
             lastCloudSyncAt = lastCloudSyncAt,
             isSyncingCloud = isSyncingCloud,
+            lastCloudSyncError = lastCloudSyncError,
             isDarkTheme = isDark,
             onToggleTheme = { viewModel.toggleDarkTheme(it) },
             onSyncCloudNow = {
-                viewModel.syncToCloudNow { _, msg ->
-                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                val activityContext = context.findActivity() ?: context
+                viewModel.syncToCloudNow(
+                    beforeBackup = { authViewModel?.ensureFirebaseSessionSilently(activityContext) }
+                ) { ok, msg ->
+                    Toast.makeText(
+                        context,
+                        msg,
+                        if (ok) Toast.LENGTH_SHORT else Toast.LENGTH_LONG
+                    ).show()
                 }
             },
             onCheckUpdate = {

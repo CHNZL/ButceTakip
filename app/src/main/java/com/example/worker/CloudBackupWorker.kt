@@ -47,18 +47,17 @@ class CloudBackupWorker(
             val ppl = repository.allPersons.first()
             val rulesJson = com.example.data.MonthlyExpectedPaymentRule.listToJsonString(prefManager.monthlyPaymentRules)
 
-            val data = mapOf(
-                "transactions" to txs,
-                "categories" to allCats,
-                "persons" to ppl,
-                "savings" to savings,
-                "besPortfolios" to besList,
-                "monthlyPaymentRulesJson" to rulesJson,
-                "updatedAt" to System.currentTimeMillis()
+            val data = CloudSyncManager.buildBackupPayload(
+                transactions = txs,
+                categories = allCats,
+                persons = ppl,
+                savings = savings,
+                besPortfolios = besList,
+                monthlyPaymentRulesJson = rulesJson
             )
 
-            val success = CloudSyncManager.backupData(userId, data)
-            return if (success) {
+            val result = CloudSyncManager.backupDataDetailed(userId, data)
+            return if (result is com.example.data.CloudSyncResult.Success) {
                 prefManager.lastCloudSyncAt = System.currentTimeMillis()
                 Result.success()
             } else {

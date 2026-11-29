@@ -468,6 +468,7 @@ fun ProfileMenuBottomSheet(
     isCloudAuthenticated: Boolean,
     lastCloudSyncAt: Long = 0L,
     isSyncingCloud: Boolean = false,
+    lastCloudSyncError: String? = null,
     isDarkTheme: Boolean,
     onToggleTheme: (Boolean) -> Unit,
     onSyncCloudNow: (() -> Unit)? = null,
@@ -770,6 +771,36 @@ fun ProfileMenuBottomSheet(
                                 }
                             }
                         )
+                        if (!lastCloudSyncError.isNullOrBlank() && !isSyncingCloud) {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                color = coral.copy(alpha = if (isDark) 0.14f else 0.08f),
+                                border = BorderStroke(0.7.dp, coral.copy(alpha = 0.35f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.WarningAmber,
+                                        contentDescription = "Yedekleme Hatası",
+                                        tint = coral,
+                                        modifier = Modifier
+                                            .padding(top = 1.dp)
+                                            .size(16.dp)
+                                    )
+                                    Text(
+                                        text = lastCloudSyncError,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
                         SettingsInsetDivider()
                     }
                     SettingsRowItem(
