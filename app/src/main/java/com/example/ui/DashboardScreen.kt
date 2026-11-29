@@ -912,6 +912,9 @@ fun DashboardScreen(
                     }
                 }
             },
+            onShareApp = {
+                AppUpdater.shareLatestAppLink(context)
+            },
             onOpenSavingsCalculator = {
                 selectedTab = 7
                 showProfileMenu = false

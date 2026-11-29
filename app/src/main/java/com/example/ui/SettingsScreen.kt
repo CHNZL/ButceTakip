@@ -500,6 +500,15 @@ fun SettingsScreen(viewModel: BudgetViewModel) {
                         )
                         SettingsInsetDivider()
                         SettingsRowItem(
+                            icon = Icons.Rounded.Share,
+                            iconTint = sky,
+                            title = "Uygulamayı Paylaş",
+                            subtitle = "Her zaman en güncel sürümün indirme bağlantısını gönder",
+                            testTag = "settings_share_app_row",
+                            onClick = { AppUpdater.shareLatestAppLink(context) }
+                        )
+                        SettingsInsetDivider()
+                        SettingsRowItem(
                             icon = Icons.Rounded.DeleteForever,
                             iconTint = coral,
                             title = "Tüm Verileri Sıfırla",

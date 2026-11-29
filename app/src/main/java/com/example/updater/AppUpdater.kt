@@ -28,8 +28,31 @@ data class UpdateInfo(
 
 class AppUpdater(private val context: Context) {
 
-    // Otomatik olarak GitHub Action tarafından güncellenen version.json adresi
-    private val UPDATE_JSON_URL = "https://github.com/CHNZL/ButceTakip/releases/download/latest/version.json"
+    companion object {
+        // GitHub Actions tarafından her zaman en son sürüme işaret eden kalıcı APK indirme adresi
+        const val LATEST_APK_DOWNLOAD_URL = "https://github.com/CHNZL/ButceTakip/releases/download/latest/ButceTakip.apk"
+        const val UPDATE_JSON_URL = "https://github.com/CHNZL/ButceTakip/releases/download/latest/version.json"
+
+        fun shareLatestAppLink(context: Context) {
+            val shareText = buildString {
+                append("Bütçe Takip uygulamasının en güncel sürümünü aşağıdaki bağlantıdan indirebilirsiniz:\n\n")
+                append(LATEST_APK_DOWNLOAD_URL)
+            }
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "Bütçe Takip — En Güncel Sürüm")
+                putExtra(Intent.EXTRA_TEXT, shareText)
+            }
+            val chooserIntent = Intent.createChooser(sendIntent, "Uygulamayı Paylaş").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                context.startActivity(chooserIntent)
+            } catch (e: Exception) {
+                Log.e("AppUpdater", "Uygulama paylaşılırken hata", e)
+            }
+        }
+    }
 
     suspend fun checkForUpdate(): UpdateInfo? = withContext(Dispatchers.IO) {
         try {

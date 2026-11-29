@@ -473,6 +473,7 @@ fun ProfileMenuBottomSheet(
     onToggleTheme: (Boolean) -> Unit,
     onSyncCloudNow: (() -> Unit)? = null,
     onCheckUpdate: () -> Unit,
+    onShareApp: (() -> Unit)? = null,
     onOpenSavingsCalculator: () -> Unit,
     onOpenMortgageCalculator: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -628,15 +629,16 @@ fun ProfileMenuBottomSheet(
                     HorizontalDivider(thickness = 0.7.dp, color = borderColor.copy(alpha = 0.8f))
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // App Version & Update Quick Row
+                    // App Version, Update & Share Quick Row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f, fill = false),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.VerifiedUser,
@@ -645,39 +647,75 @@ fun ProfileMenuBottomSheet(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "Sürüm v${BuildConfig.VERSION_NAME}",
+                                text = "v${BuildConfig.VERSION_NAME}",
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontFamily = JetBrainsMonoFamily,
                                     fontFeatureSettings = "tnum"
                                 ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
-                        Surface(
-                            onClick = onCheckUpdate,
-                            shape = RoundedCornerShape(10.dp),
-                            color = mint.copy(alpha = if (isDark) 0.18f else 0.12f),
-                            border = BorderStroke(0.7.dp, mint.copy(alpha = 0.35f)),
-                            modifier = Modifier.testTag("profile_check_update_button")
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            Surface(
+                                onClick = onCheckUpdate,
+                                shape = RoundedCornerShape(10.dp),
+                                color = mint.copy(alpha = if (isDark) 0.18f else 0.12f),
+                                border = BorderStroke(0.7.dp, mint.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 36.dp)
+                                    .testTag("profile_check_update_button")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.SystemUpdate,
-                                    contentDescription = null,
-                                    tint = mint,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = "Güncelleme Kontrol",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = mint
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SystemUpdate,
+                                        contentDescription = null,
+                                        tint = mint,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = "Güncelleme Kontrol",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = mint,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+
+                            if (onShareApp != null) {
+                                Surface(
+                                    onClick = onShareApp,
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = sky.copy(alpha = if (isDark) 0.18f else 0.12f),
+                                    border = BorderStroke(0.7.dp, sky.copy(alpha = 0.35f)),
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 38.dp, minHeight = 36.dp)
+                                        .testTag("profile_share_app_button")
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Share,
+                                            contentDescription = "Uygulamayı Paylaş",
+                                            tint = sky,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
