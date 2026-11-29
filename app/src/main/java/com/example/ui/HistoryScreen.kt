@@ -67,7 +67,7 @@ fun HistoryScreen(
 
     var searchQuery by remember { mutableStateOf("") }
     val timeFilters = remember {
-        listOf("Bu Ay", "Geçen Ay", "Son 7 Gün", "Son 15 Gün", "Son 3 Ay", "Son 6 Ay", "Bu Yıl", "Tüm Zamanlar")
+        listOf("Bu Ay", "Geçen Ay", "Son 7 Gün", "Son 15 Gün", "Son 3 Ay", "Son 6 Ay", "Bu Yıl", "Gelecek Plan", "Tüm Zamanlar")
     }
     var selectedTimeFilter by remember { mutableStateOf("Bu Ay") }
     var sortOption by remember { mutableStateOf(HistorySortOption.DATE_DESC) }
@@ -121,44 +121,47 @@ fun HistoryScreen(
         selectedCategoryFilter,
         selectedPersonFilter
     ) {
-        val cal = Calendar.getInstance()
-        val timeLimit = when (selectedTimeFilter) {
-            "Son 7 Gün" -> { cal.add(Calendar.DAY_OF_YEAR, -7); cal.timeInMillis }
-            "Son 15 Gün" -> { cal.add(Calendar.DAY_OF_YEAR, -15); cal.timeInMillis }
-            "Bu Ay" -> {
-                cal.set(Calendar.DAY_OF_MONTH, 1)
-                cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
-                cal.timeInMillis
-            }
-            "Geçen Ay" -> {
-                cal.add(Calendar.MONTH, -1); cal.set(Calendar.DAY_OF_MONTH, 1)
-                cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
-                cal.timeInMillis
-            }
-            "Son 3 Ay" -> {
-                cal.add(Calendar.MONTH, -2); cal.set(Calendar.DAY_OF_MONTH, 1)
-                cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
-                cal.timeInMillis
-            }
-            "Son 6 Ay" -> {
-                cal.add(Calendar.MONTH, -5); cal.set(Calendar.DAY_OF_MONTH, 1)
-                cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
-                cal.timeInMillis
-            }
-            "Bu Yıl" -> {
-                cal.set(Calendar.DAY_OF_YEAR, 1)
-                cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
-                cal.timeInMillis
-            }
-            else -> 0L
+        val monthStartCal = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
         }
+        val thisMonthStart = monthStartCal.timeInMillis
+        val nextMonthStart = (monthStartCal.clone() as Calendar).apply { add(Calendar.MONTH, 1) }.timeInMillis
+        val prevMonthStart = (monthStartCal.clone() as Calendar).apply { add(Calendar.MONTH, -1) }.timeInMillis
+        val threeMonthsStart = (monthStartCal.clone() as Calendar).apply { add(Calendar.MONTH, -2) }.timeInMillis
+        val sixMonthsStart = (monthStartCal.clone() as Calendar).apply { add(Calendar.MONTH, -5) }.timeInMillis
 
-        val upperBound = when (selectedTimeFilter) {
-            "Geçen Ay" -> Calendar.getInstance().apply {
-                set(Calendar.DAY_OF_MONTH, 1)
-                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-            }.timeInMillis
-            else -> Long.MAX_VALUE
+        val todayStartCal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val tomorrowStart = (todayStartCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
+        val last7DaysStart = (todayStartCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -6) }.timeInMillis
+        val last15DaysStart = (todayStartCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -14) }.timeInMillis
+
+        val thisYearStart = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        val (timeLimit, upperBound) = when (selectedTimeFilter) {
+            "Bu Ay" -> thisMonthStart to nextMonthStart
+            "Geçen Ay" -> prevMonthStart to thisMonthStart
+            "Son 7 Gün" -> last7DaysStart to tomorrowStart
+            "Son 15 Gün" -> last15DaysStart to tomorrowStart
+            "Son 3 Ay" -> threeMonthsStart to nextMonthStart
+            "Son 6 Ay" -> sixMonthsStart to nextMonthStart
+            "Bu Yıl" -> thisYearStart to nextMonthStart
+            "Gelecek Plan" -> nextMonthStart to Long.MAX_VALUE
+            else -> 0L to Long.MAX_VALUE
         }
 
         transactions.filter { tx ->
@@ -168,7 +171,7 @@ fun HistoryScreen(
                     tx.category.contains(searchQuery, true)
             } else true
 
-            val matchTime = tx.timestamp in timeLimit until upperBound
+            val matchTime = tx.timestamp >= timeLimit && tx.timestamp < upperBound
             val matchCategory = selectedCategoryFilter == "Tüm Kategoriler" || tx.category == selectedCategoryFilter
             val matchPerson = selectedPersonFilter == "Tüm Kişiler" || tx.person == selectedPersonFilter
             matchSearch && matchTime && matchCategory && matchPerson

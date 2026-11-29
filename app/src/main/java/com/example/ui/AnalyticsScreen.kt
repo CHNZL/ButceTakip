@@ -817,47 +817,56 @@ fun PersonAnalysisScreen(
 }
 
 fun getTimeBounds(filter: String): Pair<Long, Long> {
-    val cal = Calendar.getInstance()
-    var start = 0L
-    var end = Long.MAX_VALUE
+    val monthStartCal = Calendar.getInstance().apply {
+        set(Calendar.DAY_OF_MONTH, 1)
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    val thisMonthStart = monthStartCal.timeInMillis
+    val nextMonthStart = (monthStartCal.clone() as Calendar).apply { add(Calendar.MONTH, 1) }.timeInMillis
 
-    when (filter) {
-        "Bu Ay" -> {
-            cal.set(Calendar.DAY_OF_MONTH, 1)
-            cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
-            start = cal.timeInMillis
-        }
+    return when (filter) {
+        "Bu Ay" -> thisMonthStart to nextMonthStart
         "Önceki Ay" -> {
-            cal.set(Calendar.DAY_OF_MONTH, 1); cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
-            end = cal.timeInMillis
-            cal.add(Calendar.MONTH, -1)
-            start = cal.timeInMillis
+            val prevStart = (monthStartCal.clone() as Calendar).apply { add(Calendar.MONTH, -1) }.timeInMillis
+            prevStart to thisMonthStart
         }
         "Son 3 Ay" -> {
-            cal.set(Calendar.DAY_OF_MONTH, 1); cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
-            cal.add(Calendar.MONTH, -2)
-            start = cal.timeInMillis
+            val start = (monthStartCal.clone() as Calendar).apply { add(Calendar.MONTH, -2) }.timeInMillis
+            start to nextMonthStart
         }
         "Son 6 Ay" -> {
-            cal.set(Calendar.DAY_OF_MONTH, 1); cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
-            cal.add(Calendar.MONTH, -5)
-            start = cal.timeInMillis
+            val start = (monthStartCal.clone() as Calendar).apply { add(Calendar.MONTH, -5) }.timeInMillis
+            start to nextMonthStart
         }
         "Son 1 Yıl" -> {
-            cal.set(Calendar.DAY_OF_MONTH, 1); cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
-            cal.add(Calendar.MONTH, -11)
-            start = cal.timeInMillis
+            val start = (monthStartCal.clone() as Calendar).apply { add(Calendar.MONTH, -11) }.timeInMillis
+            start to nextMonthStart
         }
         "Bu Yıl" -> {
-            cal.set(Calendar.DAY_OF_YEAR, 1); cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
-            start = cal.timeInMillis
+            val yearStart = Calendar.getInstance().apply {
+                set(Calendar.DAY_OF_YEAR, 1)
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            yearStart to nextMonthStart
         }
         "Önceki Yıl" -> {
-            cal.set(Calendar.DAY_OF_YEAR, 1); cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
-            end = cal.timeInMillis
-            cal.add(Calendar.YEAR, -1)
-            start = cal.timeInMillis
+            val thisYearCal = Calendar.getInstance().apply {
+                set(Calendar.DAY_OF_YEAR, 1)
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            val end = thisYearCal.timeInMillis
+            thisYearCal.add(Calendar.YEAR, -1)
+            thisYearCal.timeInMillis to end
         }
+        else -> 0L to nextMonthStart
     }
-    return Pair(start, end)
 }
