@@ -75,12 +75,12 @@ fun LoginScreen(
             Surface(
                 modifier = Modifier.size(112.dp),
                 shape = RoundedCornerShape(28.dp),
-                color = Color(0xFF0D1426),
+                color = Color(0xFF071629),
                 border = BorderStroke(1.2.dp, mint.copy(alpha = 0.35f)),
                 shadowElevation = if (isDark) 0.dp else 6.dp
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.wealth_vault_logo_1795210078872),
+                    painter = painterResource(id = R.drawable.executive_fintech_icon_1795976927667),
                     contentDescription = "Bütçe Takip Logosu",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier

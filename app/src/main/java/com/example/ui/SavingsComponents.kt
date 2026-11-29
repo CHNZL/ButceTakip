@@ -68,7 +68,6 @@ fun PortfolioExecutiveHeroCard(
     currencyFormat: NumberFormat,
     modifier: Modifier = Modifier
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val isProfit = totalProfitLoss >= 0.0
 
     val gold = Color(0xFFFBBF24)
@@ -76,315 +75,103 @@ fun PortfolioExecutiveHeroCard(
     val coral = Color(0xFFFB7185)
     val sky = Color(0xFF38BDF8)
     val pnlColor = if (isProfit) mint else coral
-    val subtleText = Color(0xFFA3B4CA)
-    val primaryText = Color(0xFFF8FAFC)
-    val trackBg = Color.White.copy(alpha = 0.11f)
 
-    val cardGradient = Brush.linearGradient(
-        colors = listOf(
-            Color(0xFF1F1A10),
-            Color(0xFF111B2D),
-            Color(0xFF0A1421)
-        ),
-        start = Offset(0f, 0f),
-        end = Offset(900f, 600f)
-    )
-    val borderBrush = Brush.linearGradient(
-        colors = listOf(
-            gold.copy(alpha = if (isDark) 0.52f else 0.62f),
-            Color.White.copy(alpha = 0.14f),
-            mint.copy(alpha = 0.34f)
-        )
-    )
+    val segSum = allocationSegments.sumOf { it.second }.coerceAtLeast(1.0)
+    val segments = if (allocationSegments.isNotEmpty() && totalCurrentValue > 0.0) {
+        allocationSegments.map { (_, value, color) ->
+            ExecutiveHeroSegment((value / segSum).toFloat().coerceAtLeast(0.03f), color)
+        }
+    } else emptyList()
 
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("portfolio_hero_card"),
-        shape = RoundedCornerShape(22.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, borderBrush),
-        shadowElevation = if (isDark) 4.dp else 6.dp
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 212.dp)
-                .background(cardGradient)
-                .drawBehind {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(gold.copy(alpha = 0.18f), Color.Transparent),
-                            center = Offset(size.width * 0.88f, size.height * 0.12f),
-                            radius = size.width * 0.56f
-                        ),
-                        radius = size.width * 0.56f,
-                        center = Offset(size.width * 0.88f, size.height * 0.12f)
-                    )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(mint.copy(alpha = 0.11f), Color.Transparent),
-                            center = Offset(size.width * 0.12f, size.height * 0.92f),
-                            radius = size.width * 0.45f
-                        ),
-                        radius = size.width * 0.45f,
-                        center = Offset(size.width * 0.12f, size.height * 0.92f)
-                    )
-                }
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 184.dp),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                // 1. Header Row
+    ExecutiveHeroCard(
+        title = "TOPLAM PORTFÖY",
+        tag = "CANLI KUR",
+        headlineText = if (isHidden) "•••••••• ₺" else currencyFormat.format(totalCurrentValue),
+        headlineColor = Color(0xFFF8FAFC),
+        gradientColors = listOf(Color(0xFF1F1A10), Color(0xFF111B2D), Color(0xFF0A1421)),
+        primaryGlowColor = gold,
+        secondaryGlowColor = mint,
+        headerStatusBadge = if (totalPaidAll > 0.0) {
+            {
+                ExecutiveHeroStatusPill(
+                    text = if (isHidden) "••%" else "${if (isProfit) "+" else ""}${String.format(Locale.US, "%.1f", totalProfitLossPercent)}%",
+                    accentColor = pnlColor,
+                    icon = if (isProfit) Icons.AutoMirrored.Rounded.TrendingUp else Icons.AutoMirrored.Rounded.TrendingDown,
+                    useMono = true
+                )
+            }
+        } else null,
+        headerTrailingAction = {
+            ExecutiveHeroVisibilityButton(
+                isHidden = isHidden,
+                contentDescription = "Portföy Tutarını Gizle veya Göster",
+                onToggle = onToggleVisibility,
+                testTag = "portfolio_visibility_toggle"
+            )
+        },
+        headlineRightPill = if (totalItemCount > 0) {
+            ExecutiveHeroRightPill(
+                text = "$totalItemCount varlık"
+            )
+        } else null,
+        insightCustomRow = if (allocationSegments.isNotEmpty() && totalCurrentValue > 0.0) {
+            {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            text = "TOPLAM PORTFÖY",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.9.sp,
-                            color = subtleText,
-                            softWrap = false,
-                            maxLines = 1
-                        )
-                        if (totalItemCount > 0) {
-                            Surface(
-                                color = Color.White.copy(alpha = 0.09f),
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Text(
-                                    text = "$totalItemCount varlık",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFCBD5E1),
-                                    softWrap = false,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        if (totalPaidAll > 0.0) {
-                            Surface(
-                                color = pnlColor.copy(alpha = 0.18f),
-                                border = BorderStroke(0.6.dp, pnlColor.copy(alpha = 0.42f)),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (isProfit) Icons.AutoMirrored.Rounded.TrendingUp else Icons.AutoMirrored.Rounded.TrendingDown,
-                                        contentDescription = null,
-                                        tint = pnlColor,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Text(
-                                        text = if (isHidden) "••%" else "${if (isProfit) "+" else ""}${String.format(Locale.US, "%.1f", totalProfitLossPercent)}%",
-                                        fontFamily = JetBrainsMonoFamily,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = pnlColor,
-                                        softWrap = false,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .clickable { onToggleVisibility() }
-                                .testTag("portfolio_visibility_toggle"),
-                            contentAlignment = Alignment.Center
+                    allocationSegments.take(3).forEach { (name, value, color) ->
+                        val share = ((value / totalCurrentValue) * 100).toInt()
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.weight(1f, fill = false)
                         ) {
-                            Icon(
-                                imageVector = if (isHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = "Portföy Tutarını Gizle veya Göster",
-                                tint = Color(0xFFCBD5E1),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // 2. Giant Tabular Net Worth
-                Text(
-                    text = if (isHidden) "•••••••• ₺" else currencyFormat.format(totalCurrentValue),
-                    style = TabularHeroStyle,
-                    fontSize = 33.sp,
-                    lineHeight = 38.sp,
-                    color = primaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                // 3. Proportional Portfolio Allocation Bar & Top Legend
-                if (allocationSegments.isNotEmpty() && totalCurrentValue > 0.0) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(CircleShape)
-                            .background(trackBg),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        val segSum = allocationSegments.sumOf { it.second }.coerceAtLeast(1.0)
-                        allocationSegments.forEach { (_, value, color) ->
-                            val weight = (value / segSum).toFloat().coerceAtLeast(0.03f)
                             Box(
                                 modifier = Modifier
-                                    .weight(weight)
-                                    .fillMaxHeight()
+                                    .size(6.dp)
                                     .clip(CircleShape)
                                     .background(color)
                             )
+                            Text(
+                                text = "$name %$share",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFCBD5E1),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        allocationSegments.take(3).forEach { (name, value, color) ->
-                            val share = ((value / totalCurrentValue) * 100).toInt()
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.weight(1f, fill = false)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(color)
-                                )
-                                Text(
-                                    text = "$name %$share",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFFCBD5E1),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Altın, döviz, yatırım ve BES birikimlerin canlı kurlarla hesaplanır",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontSize = 11.5.sp,
-                        color = subtleText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // 4. Three Recessed Glass KPI Tiles
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PortfolioHeroGlassTile(
-                        label = "Maliyet",
-                        value = if (isHidden) "••••" else currencyFormat.format(totalPaidAll),
-                        accent = sky,
-                        modifier = Modifier.weight(1f)
-                    )
-                    PortfolioHeroGlassTile(
-                        label = "Net Kâr/Zarar",
-                        value = if (isHidden) "••••" else "${if (isProfit) "+" else ""}${currencyFormat.format(totalProfitLoss)}",
-                        accent = pnlColor,
-                        valueColor = pnlColor,
-                        modifier = Modifier.weight(1f)
-                    )
-                    PortfolioHeroGlassTile(
-                        label = "Bu Ay Alım",
-                        value = if (isHidden) "••••" else currencyFormat.format(thisMonthSaved),
-                        accent = gold,
-                        modifier = Modifier.weight(1f)
-                    )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun PortfolioHeroGlassTile(
-    label: String,
-    value: String,
-    accent: Color,
-    valueColor: Color = Color(0xFFF8FAFC),
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = Color.White.copy(alpha = 0.065f),
-        border = BorderStroke(0.7.dp, accent.copy(alpha = 0.28f))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 7.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Box(modifier = Modifier.size(5.5.dp).clip(CircleShape).background(accent))
-                Text(
-                    text = label,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFFB6C4D8),
-                    softWrap = false,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = value,
-                style = TabularAmountStyle,
-                fontSize = 13.sp,
-                color = valueColor,
-                softWrap = false,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+        } else null,
+        insightText = if (allocationSegments.isEmpty() || totalCurrentValue <= 0.0) {
+            "Altın, döviz, yatırım ve BES birikimlerin canlı kurlarla hesaplanır"
+        } else null,
+        segments = segments,
+        tiles = listOf(
+            ExecutiveHeroKpiTileData(
+                label = "Maliyet",
+                value = if (isHidden) "••••" else currencyFormat.format(totalPaidAll),
+                accentColor = sky
+            ),
+            ExecutiveHeroKpiTileData(
+                label = "Net Kâr/Zarar",
+                value = if (isHidden) "••••" else "${if (isProfit) "+" else ""}${currencyFormat.format(totalProfitLoss)}",
+                accentColor = pnlColor,
+                valueColor = pnlColor
+            ),
+            ExecutiveHeroKpiTileData(
+                label = "Bu Ay Alım",
+                value = if (isHidden) "••••" else currencyFormat.format(thisMonthSaved),
+                accentColor = gold
             )
-        }
-    }
+        ),
+        cardTestTag = "portfolio_hero_card",
+        modifier = modifier
+    )
 }
 
 /**

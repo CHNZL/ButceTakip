@@ -294,138 +294,177 @@ fun IncomesScreen(
                 }
             }
 
-            // 3. COLOR-CODED QUICK ENTRY & SMART 1-TAP REPEAT ACTION BAR
-            if (onAddIncome != null || (pendingRepeatFromPrevMonth != null && onRepeatIncome != null)) {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (onAddIncome != null) {
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onAddIncome()
-                                    }
-                                    .testTag("incomes_quick_add_btn"),
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color.Transparent,
-                                border = BorderStroke(1.dp, mint.copy(alpha = if (isDark) 0.48f else 0.38f)),
-                                shadowElevation = if (isDark) 0.dp else 1.5.dp
+            // 3. COMPACT ACTION & CONTROL BAR (Compact + Gelir Ekle | Optional Repeat | Search | Sort)
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (onAddIncome != null) {
+                        Surface(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onAddIncome()
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = mint,
+                            shadowElevation = if (isDark) 0.dp else 1.5.dp,
+                            modifier = Modifier
+                                .height(38.dp)
+                                .testTag("incomes_quick_add_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                colors = if (isDark) {
-                                                    listOf(mint.copy(alpha = 0.22f), mint.copy(alpha = 0.09f))
-                                                } else {
-                                                    listOf(mint.copy(alpha = 0.14f), Color.White)
-                                                }
-                                            )
-                                        )
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(26.dp)
-                                            .clip(CircleShape)
-                                            .background(mint)
-                                            .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Add,
-                                            contentDescription = null,
-                                            tint = if (isDark) Color(0xFF041C13) else Color.White,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "Yeni Gelir Ekle",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isDark) Color(0xFFF8FAFC) else mint,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "Gelir Ekle",
+                                    tint = if (isDark) Color(0xFF041C13) else Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Gelir Ekle",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (isDark) Color(0xFF041C13) else Color.White,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+
+                    if (pendingRepeatFromPrevMonth != null && onRepeatIncome != null) {
+                        Surface(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onRepeatIncome(pendingRepeatFromPrevMonth)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = toolbarSurface,
+                            border = BorderStroke(0.85.dp, sky.copy(alpha = if (isDark) 0.45f else 0.40f)),
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .height(38.dp)
+                                .testTag("incomes_smart_repeat_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Replay,
+                                    contentDescription = "Tekrarla",
+                                    tint = sky,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = pendingRepeatFromPrevMonth.title,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = sky,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    if (periodIncomes.isNotEmpty() || searchQuery.isNotEmpty()) {
+                        // Compact Search Toggle
+                        Surface(
+                            onClick = {
+                                isSearchVisible = !isSearchVisible
+                                if (!isSearchVisible) searchQuery = ""
+                            },
+                            shape = RoundedCornerShape(11.dp),
+                            color = if (isSearchVisible || searchQuery.isNotEmpty()) {
+                                mint.copy(alpha = if (isDark) 0.20f else 0.14f)
+                            } else toolbarSurface,
+                            border = BorderStroke(
+                                0.85.dp,
+                                if (isSearchVisible || searchQuery.isNotEmpty()) mint.copy(alpha = 0.45f) else capsuleBorder
+                            ),
+                            modifier = Modifier
+                                .size(38.dp)
+                                .testTag("incomes_search_toggle")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isSearchVisible) Icons.Rounded.SearchOff else Icons.Rounded.Search,
+                                    contentDescription = "Gelirlerde Ara",
+                                    tint = if (isSearchVisible || searchQuery.isNotEmpty()) mint else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(17.dp)
+                                )
                             }
                         }
 
-                        if (pendingRepeatFromPrevMonth != null && onRepeatIncome != null) {
+                        // Compact Sort Pill
+                        Box {
                             Surface(
+                                onClick = { showSortMenu = true },
+                                shape = RoundedCornerShape(11.dp),
+                                color = toolbarSurface,
+                                border = BorderStroke(0.85.dp, capsuleBorder),
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onRepeatIncome(pendingRepeatFromPrevMonth)
-                                    }
-                                    .testTag("incomes_smart_repeat_btn"),
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color.Transparent,
-                                border = BorderStroke(1.dp, sky.copy(alpha = if (isDark) 0.45f else 0.36f)),
-                                shadowElevation = if (isDark) 0.dp else 1.5.dp
+                                    .height(38.dp)
+                                    .testTag("incomes_sort_button")
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                colors = if (isDark) {
-                                                    listOf(sky.copy(alpha = 0.20f), sky.copy(alpha = 0.08f))
-                                                } else {
-                                                    listOf(sky.copy(alpha = 0.13f), Color.White)
-                                                }
-                                            )
-                                        )
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(26.dp)
-                                            .clip(CircleShape)
-                                            .background(sky),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Replay,
-                                            contentDescription = null,
-                                            tint = if (isDark) Color(0xFF041926) else Color.White,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Tekrarla: ${pendingRepeatFromPrevMonth.title}",
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isDark) Color(0xFFF8FAFC) else sky,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = if (isBalanceHidden) "••••" else format.format(pendingRepeatFromPrevMonth.amount),
-                                            fontFamily = JetBrainsMonoFamily,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = Icons.Rounded.SwapVert,
+                                        contentDescription = "Sırala",
+                                        tint = mint,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = sortOption.label,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        softWrap = false,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = showSortMenu,
+                                onDismissRequest = { showSortMenu = false }
+                            ) {
+                                IncomeSortOption.entries.forEach { opt ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                opt.label,
+                                                fontWeight = if (opt == sortOption) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            if (opt == sortOption) {
+                                                Icon(
+                                                    Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = mint,
+                                                    modifier = Modifier.size(17.dp)
+                                                )
+                                            }
+                                        },
+                                        onClick = {
+                                            sortOption = opt
+                                            showSortMenu = false
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -433,7 +472,7 @@ fun IncomesScreen(
                 }
             }
 
-            // 4. COMPACT LEDGER HEADER + INLINE SEARCH & SORT TOOLBAR (Ledger comes right away!)
+            // 4. COMPACT LEDGER HEADER + INLINE SEARCH FIELD
             if (periodIncomes.isNotEmpty() || searchQuery.isNotEmpty()) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -481,101 +520,6 @@ fun IncomesScreen(
                                                 contentDescription = "Filtreyi Temizle",
                                                 tint = mint,
                                                 modifier = Modifier.size(12.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                // Compact Search Toggle
-                                Surface(
-                                    onClick = {
-                                        isSearchVisible = !isSearchVisible
-                                        if (!isSearchVisible) searchQuery = ""
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (isSearchVisible || searchQuery.isNotEmpty()) {
-                                        mint.copy(alpha = if (isDark) 0.20f else 0.14f)
-                                    } else toolbarSurface,
-                                    border = BorderStroke(
-                                        0.8.dp,
-                                        if (isSearchVisible || searchQuery.isNotEmpty()) mint.copy(alpha = 0.45f) else capsuleBorder
-                                    ),
-                                    modifier = Modifier.testTag("incomes_search_toggle")
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isSearchVisible) Icons.Rounded.SearchOff else Icons.Rounded.Search,
-                                            contentDescription = "Gelirlerde Ara",
-                                            tint = if (isSearchVisible || searchQuery.isNotEmpty()) mint else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-
-                                // Compact Sort Pill
-                                Box {
-                                    Surface(
-                                        onClick = { showSortMenu = true },
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = toolbarSurface,
-                                        border = BorderStroke(0.8.dp, capsuleBorder),
-                                        modifier = Modifier.testTag("incomes_sort_button")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.SwapVert,
-                                                contentDescription = "Sırala",
-                                                tint = mint,
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                            Text(
-                                                text = sortOption.label,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                softWrap = false,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                    DropdownMenu(
-                                        expanded = showSortMenu,
-                                        onDismissRequest = { showSortMenu = false }
-                                    ) {
-                                        IncomeSortOption.entries.forEach { opt ->
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Text(
-                                                        opt.label,
-                                                        fontWeight = if (opt == sortOption) FontWeight.Bold else FontWeight.Normal
-                                                    )
-                                                },
-                                                leadingIcon = {
-                                                    if (opt == sortOption) {
-                                                        Icon(
-                                                            Icons.Rounded.Check,
-                                                            contentDescription = null,
-                                                            tint = mint,
-                                                            modifier = Modifier.size(17.dp)
-                                                        )
-                                                    }
-                                                },
-                                                onClick = {
-                                                    sortOption = opt
-                                                    showSortMenu = false
-                                                }
                                             )
                                         }
                                     }

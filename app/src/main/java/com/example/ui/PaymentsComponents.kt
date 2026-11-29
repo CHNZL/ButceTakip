@@ -65,15 +65,11 @@ fun PaymentExecutiveHeroCard(
     format: NumberFormat,
     modifier: Modifier = Modifier
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-
-    val mint = Color(0xFF34D399)
     val coral = Color(0xFFFB7185)
     val amber = Color(0xFFFBBF24)
     val sky = Color(0xFF38BDF8)
-    val subtleText = Color(0xFFA3B4CA)
+    val urgentRed = Color(0xFFEF4444)
     val primaryText = Color(0xFFF8FAFC)
-    val trackBg = Color.White.copy(alpha = 0.11f)
 
     val totalObligation = thisMonthPaidTotal + thisMonthUnpaidTotal + pastDueTotal
     val totalRemaining = thisMonthUnpaidTotal + pastDueTotal
@@ -92,372 +88,111 @@ fun PaymentExecutiveHeroCard(
     val pastDueRatio = if (totalObligation > 0.0) (1f - paidRatio - unpaidRatio).coerceAtLeast(0f) else 0f
 
     val primaryGlow = when {
-        isAllClear -> mint
-        pastDueTotal > 0.0 -> coral
+        pastDueTotal > 0.0 -> urgentRed
+        isAllClear -> coral
         else -> amber
     }
 
-    val cardGradient = when {
-        isAllClear -> Brush.linearGradient(
-            colors = listOf(Color(0xFF0A2622), Color(0xFF0E1F2F), Color(0xFF0B1422)),
-            start = Offset(0f, 0f),
-            end = Offset(900f, 600f)
-        )
-        pastDueTotal > 0.0 -> Brush.linearGradient(
-            colors = listOf(Color(0xFF28121B), Color(0xFF1A1629), Color(0xFF0E1424)),
-            start = Offset(0f, 0f),
-            end = Offset(900f, 600f)
-        )
-        else -> Brush.linearGradient(
-            colors = listOf(Color(0xFF231A12), Color(0xFF161A2C), Color(0xFF0D1423)),
-            start = Offset(0f, 0f),
-            end = Offset(900f, 600f)
-        )
+    val gradientColors = when {
+        pastDueTotal > 0.0 -> listOf(Color(0xFF2B111A), Color(0xFF1A1528), Color(0xFF0E1424))
+        isAllClear -> listOf(Color(0xFF22131B), Color(0xFF161829), Color(0xFF0C1322))
+        else -> listOf(Color(0xFF241614), Color(0xFF16192B), Color(0xFF0D1423))
     }
-
-    val borderBrush = Brush.linearGradient(
-        colors = listOf(
-            primaryGlow.copy(alpha = if (isDark) 0.50f else 0.60f),
-            Color.White.copy(alpha = 0.14f),
-            mint.copy(alpha = 0.30f)
-        )
-    )
 
     val (statusLabel, statusColor) = when {
-        isAllClear && thisMonthPaidCount > 0 -> "Tümü Ödendi ✓" to mint
+        isAllClear && thisMonthPaidCount > 0 -> "Tümü Ödendi ✓" to coral
         isAllClear -> "Plan Temiz" to sky
-        pastDueCount > 0 -> "$pastDueCount Geciken" to coral
+        pastDueCount > 0 -> "$pastDueCount Geciken" to urgentRed
         dueSoonCount > 0 -> "$dueSoonCount Yaklaşıyor" to amber
-        else -> "%$progressPct Ödendi" to mint
+        else -> "%$progressPct Ödendi" to coral
     }
 
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("payments_hero_card"),
-        shape = RoundedCornerShape(22.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, borderBrush),
-        shadowElevation = if (isDark) 4.dp else 6.dp
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 212.dp)
-                .background(cardGradient)
-                .drawBehind {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(primaryGlow.copy(alpha = 0.18f), Color.Transparent),
-                            center = Offset(size.width * 0.88f, size.height * 0.12f),
-                            radius = size.width * 0.56f
-                        ),
-                        radius = size.width * 0.56f,
-                        center = Offset(size.width * 0.88f, size.height * 0.12f)
-                    )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(mint.copy(alpha = 0.09f), Color.Transparent),
-                            center = Offset(size.width * 0.12f, size.height * 0.92f),
-                            radius = size.width * 0.44f
-                        ),
-                        radius = size.width * 0.44f,
-                        center = Offset(size.width * 0.12f, size.height * 0.92f)
-                    )
-                }
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 184.dp),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                // 1. Header Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            text = if (pastDueTotal > 0.0) "TOPLAM KALAN YÜK" else "BU AY KALAN",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.9.sp,
-                            color = subtleText,
-                            softWrap = false,
-                            maxLines = 1
-                        )
-                        Surface(
-                            color = Color.White.copy(alpha = 0.09f),
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = monthLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFCBD5E1),
-                                softWrap = false,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Surface(
-                            color = statusColor.copy(alpha = 0.18f),
-                            border = BorderStroke(0.6.dp, statusColor.copy(alpha = 0.42f)),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(statusColor)
-                                )
-                                Text(
-                                    text = statusLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = statusColor,
-                                    softWrap = false,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .clickable { onToggleVisibility() }
-                                .testTag("payments_visibility_toggle"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = "Tutarları Gizle veya Göster",
-                                tint = Color(0xFFCBD5E1),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // 2. Hero Amount + Completion Ratio Badge
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    Text(
-                        text = if (isHidden) "•••••••• ₺" else format.format(totalRemaining),
-                        style = TabularHeroStyle,
-                        fontSize = 33.sp,
-                        lineHeight = 38.sp,
-                        color = when {
-                            isHidden -> primaryText
-                            isAllClear -> mint
-                            pastDueTotal > 0.0 -> coral
-                            else -> primaryText
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Surface(
-                        color = Color.White.copy(alpha = 0.08f),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = "%$progressPct tamam",
-                            fontFamily = JetBrainsMonoFamily,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (progressPct >= 100) mint else Color(0xFFCBD5E1),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // 3. Compact Insight Line
-                val insightText = when {
-                    isHidden -> "Gizlilik modu aktif • ${thisMonthUnpaidCount + pastDueCount} bekleyen kalem"
-                    isAllClear && thisMonthPaidCount > 0 -> "Bu ayki $thisMonthPaidCount ödemenin tamamı kapatıldı"
-                    isAllClear -> "Bu ay bekleyen veya geciken ödeme bulunmuyor"
-                    pastDueCount > 0 -> "Geçmiş aydan $pastDueCount geciken + bu aydan $thisMonthUnpaidCount bekleyen ödeme"
-                    dueSoonCount > 0 -> "Önümüzdeki 3 gün içinde vadesi gelen $dueSoonCount ödeme var"
-                    else -> "Bu ay $thisMonthUnpaidCount bekleyen · $thisMonthPaidCount tamamlanan kalem"
-                }
-                Text(
-                    text = insightText,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontSize = 11.5.sp,
-                    color = subtleText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // 4. Segmented Progress Track (Paid / This Month Unpaid / Past Due)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(CircleShape)
-                        .background(trackBg)
-                ) {
-                    if (totalObligation > 0.0) {
-                        if (paidRatio > 0f) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(paidRatio.coerceAtLeast(0.01f))
-                                    .fillMaxHeight()
-                                    .background(mint)
-                            )
-                        }
-                        if (unpaidRatio > 0f) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(unpaidRatio.coerceAtLeast(0.01f))
-                                    .fillMaxHeight()
-                                    .background(amber)
-                            )
-                        }
-                        if (pastDueRatio > 0f) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(pastDueRatio.coerceAtLeast(0.01f))
-                                    .fillMaxHeight()
-                                    .background(coral)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // 5. Three Recessed Interactive Glass KPI Tiles (Tap to Filter!)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PaymentHeroGlassTile(
-                        label = "Ödenen ($thisMonthPaidCount)",
-                        value = if (isHidden) "••••" else format.format(thisMonthPaidTotal),
-                        accent = mint,
-                        onClick = { onSelectFilter("Ödenenler") },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("payments_hero_paid_tile")
-                    )
-                    PaymentHeroGlassTile(
-                        label = "Bekleyen ($thisMonthUnpaidCount)",
-                        value = if (isHidden) "••••" else format.format(thisMonthUnpaidTotal),
-                        accent = amber,
-                        onClick = { onSelectFilter("Bekleyenler") },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("payments_hero_unpaid_tile")
-                    )
-                    if (pastDueCount > 0) {
-                        PaymentHeroGlassTile(
-                            label = "Geciken ($pastDueCount)",
-                            value = if (isHidden) "••••" else format.format(pastDueTotal),
-                            accent = coral,
-                            onClick = { onSelectFilter("Gecikenler") },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("payments_hero_overdue_tile")
-                        )
-                    } else {
-                        PaymentHeroGlassTile(
-                            label = "Ay Toplam",
-                            value = if (isHidden) "••••" else format.format(thisMonthPaidTotal + thisMonthUnpaidTotal),
-                            accent = sky,
-                            onClick = { onSelectFilter("Tümü") },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("payments_hero_total_tile")
-                        )
-                    }
-                }
-            }
-        }
+    val insightText = when {
+        isHidden -> "Gizlilik modu aktif • ${thisMonthUnpaidCount + pastDueCount} bekleyen kalem"
+        isAllClear && thisMonthPaidCount > 0 -> "Bu ayki $thisMonthPaidCount ödemenin tamamı kapatıldı"
+        isAllClear -> "Bu ay bekleyen veya geciken ödeme bulunmuyor"
+        pastDueCount > 0 -> "Geçmiş aydan $pastDueCount geciken + bu aydan $thisMonthUnpaidCount bekleyen ödeme"
+        dueSoonCount > 0 -> "Önümüzdeki 3 gün içinde vadesi gelen $dueSoonCount ödeme var"
+        else -> "Bu ay $thisMonthUnpaidCount bekleyen · $thisMonthPaidCount tamamlanan kalem"
     }
-}
 
-@Composable
-private fun PaymentHeroGlassTile(
-    label: String,
-    value: String,
-    accent: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .clickable { onClick() },
-        shape = RoundedCornerShape(12.dp),
-        color = Color.White.copy(alpha = 0.065f),
-        border = BorderStroke(0.7.dp, accent.copy(alpha = 0.28f))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 7.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Box(modifier = Modifier.size(5.5.dp).clip(CircleShape).background(accent))
-                Text(
-                    text = label,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFFB6C4D8),
-                    softWrap = false,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = value,
-                style = TabularAmountStyle,
-                fontSize = 13.sp,
-                color = Color(0xFFF8FAFC),
-                softWrap = false,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+    val segments = if (totalObligation > 0.0) {
+        listOf(
+            ExecutiveHeroSegment(paidRatio, coral),
+            ExecutiveHeroSegment(unpaidRatio, amber),
+            ExecutiveHeroSegment(pastDueRatio, urgentRed)
+        )
+    } else emptyList()
+
+    val thirdTile = if (pastDueCount > 0) {
+        ExecutiveHeroKpiTileData(
+            label = "Geciken ($pastDueCount)",
+            value = if (isHidden) "••••" else format.format(pastDueTotal),
+            accentColor = urgentRed,
+            onClick = { onSelectFilter("Gecikenler") },
+            testTag = "payments_hero_overdue_tile"
+        )
+    } else {
+        ExecutiveHeroKpiTileData(
+            label = "Ay Toplam",
+            value = if (isHidden) "••••" else format.format(thisMonthPaidTotal + thisMonthUnpaidTotal),
+            accentColor = sky,
+            onClick = { onSelectFilter("Tümü") },
+            testTag = "payments_hero_total_tile"
+        )
+    }
+
+    ExecutiveHeroCard(
+        title = if (pastDueTotal > 0.0) "TOPLAM KALAN YÜK" else "BU AY KALAN",
+        tag = monthLabel,
+        headlineText = if (isHidden) "•••••••• ₺" else format.format(totalRemaining),
+        headlineColor = if (!isHidden && pastDueTotal > 0.0) coral else primaryText,
+        gradientColors = gradientColors,
+        primaryGlowColor = primaryGlow,
+        secondaryGlowColor = coral,
+        headerStatusBadge = {
+            ExecutiveHeroStatusPill(
+                text = statusLabel,
+                accentColor = statusColor
             )
-        }
-    }
+        },
+        headerTrailingAction = {
+            ExecutiveHeroVisibilityButton(
+                isHidden = isHidden,
+                contentDescription = "Tutarları Gizle veya Göster",
+                onToggle = onToggleVisibility,
+                testTag = "payments_visibility_toggle"
+            )
+        },
+        headlineRightPill = ExecutiveHeroRightPill(
+            text = "%$progressPct tamam",
+            textColor = if (progressPct >= 100) coral else Color(0xFFCBD5E1),
+            containerColor = if (progressPct >= 100) coral.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.08f),
+            borderColor = if (progressPct >= 100) coral.copy(alpha = 0.34f) else null,
+            useMono = true
+        ),
+        insightText = insightText,
+        segments = segments,
+        tiles = listOf(
+            ExecutiveHeroKpiTileData(
+                label = "Ödenen ($thisMonthPaidCount)",
+                value = if (isHidden) "••••" else format.format(thisMonthPaidTotal),
+                accentColor = coral,
+                onClick = { onSelectFilter("Ödenenler") },
+                testTag = "payments_hero_paid_tile"
+            ),
+            ExecutiveHeroKpiTileData(
+                label = "Bekleyen ($thisMonthUnpaidCount)",
+                value = if (isHidden) "••••" else format.format(thisMonthUnpaidTotal),
+                accentColor = amber,
+                onClick = { onSelectFilter("Bekleyenler") },
+                testTag = "payments_hero_unpaid_tile"
+            ),
+            thirdTile
+        ),
+        cardTestTag = "payments_hero_card",
+        modifier = modifier
+    )
 }
 
 /**
@@ -1100,8 +835,8 @@ fun PaymentSectionLedgerCard(
                             val isDueSoon = !isPaid && !isOverdue && daysDiff <= 3
 
                             val badgeColor = when {
-                                isPaid -> mint
-                                isOverdue -> coral
+                                isPaid -> coral
+                                isOverdue -> Color(0xFFEF4444)
                                 isDueSoon -> amber
                                 else -> sky
                             }
@@ -1219,8 +954,8 @@ fun PaymentSectionLedgerCard(
                                             style = TabularAmountStyle,
                                             fontSize = 13.5.sp,
                                             color = when {
-                                                isPaid -> mint
-                                                isOverdue -> coral
+                                                isPaid -> coral
+                                                isOverdue -> Color(0xFFEF4444)
                                                 else -> MaterialTheme.colorScheme.onSurface
                                             },
                                             softWrap = false,
@@ -1234,11 +969,11 @@ fun PaymentSectionLedgerCard(
                                             },
                                             shape = RoundedCornerShape(8.dp),
                                             color = if (isPaid) {
-                                                mint.copy(alpha = if (isDark) 0.18f else 0.12f)
+                                                coral.copy(alpha = if (isDark) 0.16f else 0.11f)
                                             } else {
-                                                mint
+                                                coral
                                             },
-                                            border = if (isPaid) BorderStroke(0.7.dp, mint.copy(alpha = 0.42f)) else null,
+                                            border = if (isPaid) BorderStroke(0.7.dp, coral.copy(alpha = 0.42f)) else null,
                                             modifier = Modifier.testTag("payment_toggle_${tx.id}")
                                         ) {
                                             Row(
@@ -1249,14 +984,14 @@ fun PaymentSectionLedgerCard(
                                                 Icon(
                                                     imageVector = Icons.Rounded.Check,
                                                     contentDescription = if (isPaid) "Ödendi" else "Öde",
-                                                    tint = if (isPaid) mint else if (isDark) Color(0xFF031B12) else Color.White,
+                                                    tint = if (isPaid) coral else Color.White,
                                                     modifier = Modifier.size(12.dp)
                                                 )
                                                 Text(
                                                     text = if (isPaid) "Ödendi" else "Öde",
                                                     fontSize = 10.5.sp,
                                                     fontWeight = FontWeight.ExtraBold,
-                                                    color = if (isPaid) mint else if (isDark) Color(0xFF031B12) else Color.White,
+                                                    color = if (isPaid) coral else Color.White,
                                                     softWrap = false,
                                                     maxLines = 1
                                                 )

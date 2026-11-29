@@ -250,7 +250,7 @@ fun PaymentsScreen(
             add(Triple("Tümü", pastDueTx.size + thisMonthUnpaidTx.size + thisMonthPaidTx.size + futureUnpaidTx.size, sky))
             add(Triple("Bekleyenler", thisMonthUnpaidTx.size, amber))
             if (pastDueTx.isNotEmpty()) add(Triple("Gecikenler", pastDueTx.size, coral))
-            add(Triple("Ödenenler", thisMonthPaidTx.size, mint))
+            add(Triple("Ödenenler", thisMonthPaidTx.size, coral))
             if (futureUnpaidTx.isNotEmpty()) add(Triple("Gelecek", futureUnpaidTx.size, sky))
         }
     }
@@ -650,7 +650,7 @@ fun PaymentsScreen(
                         title = "Bu Ay Tamamlananlar",
                         count = thisMonthPaidTx.size,
                         totalText = if (isHidden) "••••" else format.format(thisMonthPaidTx.sumOf { it.amount }),
-                        accentColor = mint,
+                        accentColor = coral,
                         transactions = thisMonthPaidTx,
                         isPaidSection = true,
                         forcePastDue = false,

@@ -56,7 +56,6 @@ fun HistoryExecutiveHeroCard(
     onExportPdf: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val netBalance = totalIncome - totalExpense - totalSaving
 
     val mint = Color(0xFF34D399)
@@ -65,321 +64,96 @@ fun HistoryExecutiveHeroCard(
     val indigo = Color(0xFF818CF8)
     val amber = Color(0xFFFBBF24)
     val netColor = if (netBalance >= 0) mint else coral
-    val subtleText = Color(0xFFA3B4CA)
-    val primaryText = Color(0xFFF8FAFC)
-
-    val cardGradient = Brush.linearGradient(
-        colors = listOf(
-            Color(0xFF15192B),
-            Color(0xFF101929),
-            Color(0xFF0A1220)
-        ),
-        start = Offset(0f, 0f),
-        end = Offset(900f, 550f)
-    )
-    val borderBrush = Brush.linearGradient(
-        colors = listOf(
-            indigo.copy(alpha = if (isDark) 0.50f else 0.58f),
-            Color.White.copy(alpha = 0.14f),
-            netColor.copy(alpha = 0.36f)
-        )
-    )
 
     val totalVolume = (totalIncome + totalExpense + totalSaving).coerceAtLeast(1.0)
     val incWeight = (totalIncome / totalVolume).toFloat().coerceIn(0f, 1f)
     val expWeight = (totalExpense / totalVolume).toFloat().coerceIn(0f, 1f)
     val savWeight = (totalSaving / totalVolume).toFloat().coerceIn(0f, 1f)
 
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("history_hero_card"),
-        shape = RoundedCornerShape(22.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, borderBrush),
-        shadowElevation = if (isDark) 4.dp else 6.dp
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 212.dp)
-                .background(cardGradient)
-                .drawBehind {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(indigo.copy(alpha = 0.18f), Color.Transparent),
-                            center = Offset(size.width * 0.88f, size.height * 0.12f),
-                            radius = size.width * 0.56f
-                        ),
-                        radius = size.width * 0.56f,
-                        center = Offset(size.width * 0.88f, size.height * 0.12f)
-                    )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(netColor.copy(alpha = 0.12f), Color.Transparent),
-                            center = Offset(size.width * 0.12f, size.height * 0.90f),
-                            radius = size.width * 0.48f
-                        ),
-                        radius = size.width * 0.48f,
-                        center = Offset(size.width * 0.12f, size.height * 0.90f)
-                    )
-                }
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-        ) {
-            Column(
+    val segments = if (totalIncome > 0 || totalExpense > 0 || totalSaving > 0) {
+        listOf(
+            ExecutiveHeroSegment(incWeight, mint),
+            ExecutiveHeroSegment(expWeight, coral),
+            ExecutiveHeroSegment(savWeight, sky)
+        )
+    } else emptyList()
+
+    ExecutiveHeroCard(
+        title = "İŞLEM DEFTERİ",
+        tag = "$periodLabel · $recordCount",
+        headlineText = "${if (netBalance > 0) "+" else ""}${currencyFormat.format(netBalance)}",
+        headlineColor = if (netBalance < 0.0) coral else Color(0xFFF8FAFC),
+        gradientColors = listOf(Color(0xFF15192B), Color(0xFF101929), Color(0xFF0A1220)),
+        primaryGlowColor = indigo,
+        secondaryGlowColor = netColor,
+        headerTrailingAction = {
+            Surface(
+                onClick = onExportPdf,
+                shape = RoundedCornerShape(9.dp),
+                color = coral.copy(alpha = 0.16f),
+                border = BorderStroke(0.7.dp, coral.copy(alpha = 0.42f)),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 184.dp),
-                verticalArrangement = Arrangement.SpaceBetween
+                    .height(28.dp)
+                    .testTag("pdf_export_btn")
             ) {
-                // Header: Period + Record Count + PDF Export Action
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.padding(horizontal = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            text = "İŞLEM DEFTERİ",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.9.sp,
-                            color = subtleText,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        Surface(
-                            color = Color.White.copy(alpha = 0.09f),
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = "$periodLabel · $recordCount",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFCBD5E1),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-
-                    Surface(
-                        onClick = onExportPdf,
-                        shape = RoundedCornerShape(10.dp),
-                        color = coral.copy(alpha = 0.16f),
-                        border = BorderStroke(0.7.dp, coral.copy(alpha = 0.42f)),
-                        modifier = Modifier
-                            .heightIn(min = 30.dp)
-                            .testTag("pdf_export_btn")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PictureAsPdf,
-                                contentDescription = "PDF Rapor İndir",
-                                tint = coral,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "PDF",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFFFFE4E6),
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // Hero Net Flow Figure + Pending Badge
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${if (netBalance > 0) "+" else ""}${currencyFormat.format(netBalance)}",
-                            style = TabularHeroStyle,
-                            fontSize = 33.sp,
-                            lineHeight = 38.sp,
-                            color = primaryText,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "Dönem net nakit akışı (Gelir − Gider − Birikim)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = subtleText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    if (pendingCount > 0) {
-                        Surface(
-                            color = amber.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(0.6.dp, amber.copy(alpha = 0.35f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Schedule,
-                                    contentDescription = null,
-                                    tint = amber,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Text(
-                                    text = "$pendingCount bekleyen",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = amber,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Proportional 3-Segment Volume Bar
-                if (totalIncome > 0 || totalExpense > 0 || totalSaving > 0) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.10f)),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        if (incWeight > 0f) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(incWeight.coerceAtLeast(0.03f))
-                                    .fillMaxHeight()
-                                    .clip(CircleShape)
-                                    .background(mint)
-                            )
-                        }
-                        if (expWeight > 0f) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(expWeight.coerceAtLeast(0.03f))
-                                    .fillMaxHeight()
-                                    .clip(CircleShape)
-                                    .background(coral)
-                            )
-                        }
-                        if (savWeight > 0f) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(savWeight.coerceAtLeast(0.03f))
-                                    .fillMaxHeight()
-                                    .clip(CircleShape)
-                                    .background(sky)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // 3 Recessed Glass KPI Tiles
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    HistoryHeroKpiTile(
-                        label = "Gelir",
-                        value = currencyFormat.format(totalIncome),
-                        accent = mint,
-                        modifier = Modifier.weight(1f)
+                    Icon(
+                        imageVector = Icons.Rounded.PictureAsPdf,
+                        contentDescription = "PDF Rapor İndir",
+                        tint = coral,
+                        modifier = Modifier.size(13.dp)
                     )
-                    HistoryHeroKpiTile(
-                        label = "Gider",
-                        value = currencyFormat.format(totalExpense),
-                        accent = coral,
-                        modifier = Modifier.weight(1f)
-                    )
-                    HistoryHeroKpiTile(
-                        label = "Birikim",
-                        value = currencyFormat.format(totalSaving),
-                        accent = sky,
-                        modifier = Modifier.weight(1f)
+                    Text(
+                        text = "PDF",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFFFFE4E6),
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun HistoryHeroKpiTile(
-    label: String,
-    value: String,
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(13.dp),
-        color = Color.White.copy(alpha = 0.06f),
-        border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.10f))
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(accent)
-                )
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF94A3B8),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontFamily = JetBrainsMonoFamily,
-                    fontFeatureSettings = "tnum",
-                    fontSize = 13.sp
-                ),
-                fontWeight = FontWeight.Bold,
-                color = accent,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
+        },
+        headlineRightPill = when {
+            pendingCount > 0 -> ExecutiveHeroRightPill(
+                text = "$pendingCount bekleyen",
+                textColor = amber,
+                containerColor = amber.copy(alpha = 0.16f),
+                borderColor = amber.copy(alpha = 0.36f),
+                icon = Icons.Rounded.Schedule
             )
-        }
-    }
+            recordCount > 0 -> ExecutiveHeroRightPill(
+                text = "$recordCount kayıt"
+            )
+            else -> null
+        },
+        insightText = "Dönem net nakit akışı · Gelir − Gider − Birikim",
+        segments = segments,
+        tiles = listOf(
+            ExecutiveHeroKpiTileData(
+                label = "Gelir",
+                value = currencyFormat.format(totalIncome),
+                accentColor = mint
+            ),
+            ExecutiveHeroKpiTileData(
+                label = "Gider",
+                value = currencyFormat.format(totalExpense),
+                accentColor = coral
+            ),
+            ExecutiveHeroKpiTileData(
+                label = "Birikim",
+                value = currencyFormat.format(totalSaving),
+                accentColor = sky
+            )
+        ),
+        cardTestTag = "history_hero_card",
+        modifier = modifier
+    )
 }
 
 /**

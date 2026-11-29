@@ -65,20 +65,22 @@ fun AnalyticsScreen(
         transactions.filter { it.timestamp < currentMonthEnd }
     }
 
+    val segmentedSwitcher: @Composable () -> Unit = {
+        AnalyticsSegmentedTopBar(
+            selectedTab = selectedTab,
+            onSelectTab = { selectedTab = it }
+        )
+    }
+
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 600.dp)
         ) {
-            AnalyticsSegmentedTopBar(
-                selectedTab = selectedTab,
-                onSelectTab = { selectedTab = it }
-            )
-
             when (selectedTab) {
                 0 -> GeneralAnalysisScreen(
                     transactions = validTransactions,
@@ -86,10 +88,18 @@ fun AnalyticsScreen(
                     bankRates = bankRates,
                     preferenceManager = preferenceManager,
                     ziraatRates = ziraatRates,
-                    besPortfolios = besPortfolios
+                    besPortfolios = besPortfolios,
+                    segmentedSwitcher = segmentedSwitcher
                 )
-                1 -> PersonAnalysisScreen(validTransactions)
-                else -> TrendAnalysisScreen(validTransactions, isDark = isDark)
+                1 -> PersonAnalysisScreen(
+                    transactions = validTransactions,
+                    segmentedSwitcher = segmentedSwitcher
+                )
+                else -> TrendAnalysisScreen(
+                    transactions = validTransactions,
+                    isDark = isDark,
+                    segmentedSwitcher = segmentedSwitcher
+                )
             }
         }
     }
@@ -102,7 +112,8 @@ fun GeneralAnalysisScreen(
     bankRates: List<BankRate>,
     preferenceManager: PreferenceManager?,
     ziraatRates: List<BankRate> = emptyList(),
-    besPortfolios: List<BesPortfolio> = emptyList()
+    besPortfolios: List<BesPortfolio> = emptyList(),
+    segmentedSwitcher: @Composable () -> Unit = {}
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val mint = if (isDark) CyberNeonMint else Color(0xFF059669)
@@ -260,10 +271,10 @@ fun GeneralAnalysisScreen(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(11.dp),
-        contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 92.dp)
     ) {
-        // 1. EXECUTIVE FINANCIAL HEALTH & CASHFLOW HERO
+        // 1. EXECUTIVE FINANCIAL HEALTH & CASHFLOW HERO (pixel-locked to top=4.dp across all tabs)
         item(key = "analytics_cashflow_hero") {
             AnalyticsExecutiveHealthHero(
                 periodLabel = selectedTime,
@@ -275,7 +286,12 @@ fun GeneralAnalysisScreen(
             )
         }
 
-        // 2. PERIOD SELECTOR PILLS
+        // 2. ANALIZ SUB-TAB SWITCHER (Genel Bakış · Kişi · Aylık Kıyas)
+        item(key = "analytics_segmented_switcher") {
+            segmentedSwitcher()
+        }
+
+        // 3. PERIOD SELECTOR PILLS
         item(key = "analytics_periods") {
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -478,7 +494,10 @@ private fun PortfolioMiniFooterWell(
 }
 
 @Composable
-fun PersonAnalysisScreen(transactions: List<Transaction>) {
+fun PersonAnalysisScreen(
+    transactions: List<Transaction>,
+    segmentedSwitcher: @Composable () -> Unit = {}
+) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val mint = if (isDark) CyberNeonMint else Color(0xFF059669)
     val coral = if (isDark) CyberNeonCoral else Color(0xFFE11D48)
@@ -546,10 +565,29 @@ fun PersonAnalysisScreen(transactions: List<Transaction>) {
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(11.dp),
-        contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 92.dp)
     ) {
-        // 1. PERSON FILTER CHIPS
+        // 1. PERSON EXECUTIVE HERO KPI (pixel-locked to top=4.dp across all tabs)
+        item(key = "person_kpi") {
+            PersonExecutiveKpiCard(
+                personName = selectedPerson,
+                typeLabel = typeLabel,
+                totalAmount = totalAmount,
+                txCount = filteredTxs.size,
+                avgAmount = avgAmount,
+                shareOfAllPct = shareOfAllPct,
+                accent = activeAccent,
+                currencyFormat = format
+            )
+        }
+
+        // 2. ANALIZ SUB-TAB SWITCHER
+        item(key = "person_segmented_switcher") {
+            segmentedSwitcher()
+        }
+
+        // 3. PERSON FILTER CHIPS
         item(key = "person_chips") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 items(persons) { person ->
@@ -572,7 +610,7 @@ fun PersonAnalysisScreen(transactions: List<Transaction>) {
             }
         }
 
-        // 2. TYPE SEGMENTED CONTROL + PERIOD PILLS
+        // 4. TYPE SEGMENTED CONTROL + PERIOD PILLS
         item(key = "person_type_and_time") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(
@@ -638,20 +676,6 @@ fun PersonAnalysisScreen(transactions: List<Transaction>) {
                     }
                 }
             }
-        }
-
-        // 3. PERSON EXECUTIVE HERO KPI
-        item(key = "person_kpi") {
-            PersonExecutiveKpiCard(
-                personName = selectedPerson,
-                typeLabel = typeLabel,
-                totalAmount = totalAmount,
-                txCount = filteredTxs.size,
-                avgAmount = avgAmount,
-                shareOfAllPct = shareOfAllPct,
-                accent = activeAccent,
-                currencyFormat = format
-            )
         }
 
         // 4. ALL-PERSONS COMPARISON CARD (when viewing "Tümü" with >1 person)

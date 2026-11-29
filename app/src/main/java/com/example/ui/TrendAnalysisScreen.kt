@@ -43,7 +43,8 @@ import kotlin.math.abs
 @Composable
 fun TrendAnalysisScreen(
     transactions: List<Transaction>,
-    isDark: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    isDark: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f,
+    segmentedSwitcher: @Composable () -> Unit = {}
 ) {
     val mint = if (isDark) CyberNeonMint else Color(0xFF059669)
     val coral = if (isDark) CyberNeonCoral else Color(0xFFE11D48)
@@ -156,10 +157,25 @@ fun TrendAnalysisScreen(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(11.dp),
-        contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 92.dp)
     ) {
-        // 1. FILTER STRIP
+        // 1. EXECUTIVE BU AY VS ÖNCEKİ AY HERO CARD (pixel-locked to top=4.dp across all tabs)
+        item(key = "trend_mom_hero") {
+            TrendExecutiveMomHeroCard(
+                filterLabel = if (selectedCategory == "Tümü") "Genel" else selectedCategory,
+                thisMonth = thisMonthSummary,
+                prevMonth = prevMonthSummary,
+                currencyFormat = format
+            )
+        }
+
+        // 2. ANALIZ SUB-TAB SWITCHER
+        item(key = "trend_segmented_switcher") {
+            segmentedSwitcher()
+        }
+
+        // 3. FILTER STRIP
         item(key = "trend_filters") {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -202,18 +218,6 @@ fun TrendAnalysisScreen(
                         }
                     }
                 }
-            }
-        }
-
-        // 2. EXECUTIVE BU AY VS ÖNCEKİ AY HERO CARD
-        if (monthlyData.isNotEmpty()) {
-            item(key = "trend_mom_hero") {
-                TrendExecutiveMomHeroCard(
-                    filterLabel = if (selectedCategory == "Tümü") "Genel" else selectedCategory,
-                    thisMonth = thisMonthSummary,
-                    prevMonth = prevMonthSummary,
-                    currencyFormat = format
-                )
             }
         }
 
@@ -454,150 +458,77 @@ private fun TrendExecutiveMomHeroCard(
     prevMonth: Triple<Double, Double, Double>,
     currencyFormat: NumberFormat
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val mint = Color(0xFF34D399)
     val coral = Color(0xFFFB7185)
     val sky = Color(0xFF38BDF8)
 
-    val cardGradient = Brush.linearGradient(
-        colors = listOf(Color(0xFF151C2F), Color(0xFF0E1626), Color(0xFF0A111E)),
-        start = Offset(0f, 0f),
-        end = Offset(900f, 500f)
-    )
-    val borderBrush = Brush.linearGradient(
-        colors = listOf(sky.copy(alpha = 0.50f), Color.White.copy(alpha = 0.14f), mint.copy(alpha = 0.35f))
-    )
+    val thisNet = thisMonth.first - thisMonth.second - thisMonth.third
+    val prevNet = prevMonth.first - prevMonth.second - prevMonth.third
+    val netDiff = thisNet - prevNet
+    val netDiffPct = if (abs(prevNet) > 0.0) ((netDiff / abs(prevNet)) * 100.0).toInt() else null
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, borderBrush),
-        shadowElevation = if (isDark) 4.dp else 6.dp
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(cardGradient)
-                .drawBehind {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(sky.copy(alpha = 0.16f), Color.Transparent),
-                            center = Offset(size.width * 0.88f, size.height * 0.15f),
-                            radius = size.width * 0.52f
-                        ),
-                        radius = size.width * 0.52f,
-                        center = Offset(size.width * 0.88f, size.height * 0.15f)
-                    )
-                }
-                .padding(horizontal = 15.dp, vertical = 14.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "BU AY vs ÖNCEKİ AY",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.9.sp,
-                        color = Color(0xFFA3B4CA)
-                    )
-                    Surface(
-                        color = Color.White.copy(alpha = 0.09f),
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        Text(
-                            text = filterLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFCBD5E1),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                        )
-                    }
-                }
+    val incPct = if (prevMonth.first > 0.0) (((thisMonth.first - prevMonth.first) / prevMonth.first) * 100.0).toInt() else null
+    val expPct = if (prevMonth.second > 0.0) (((thisMonth.second - prevMonth.second) / prevMonth.second) * 100.0).toInt() else null
+    val savPct = if (prevMonth.third > 0.0) (((thisMonth.third - prevMonth.third) / prevMonth.third) * 100.0).toInt() else null
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    MomGlassDeltaTile("Gelir", thisMonth.first, prevMonth.first, true, currencyFormat, mint, coral, Modifier.weight(1f))
-                    MomGlassDeltaTile("Gider", thisMonth.second, prevMonth.second, false, currencyFormat, mint, coral, Modifier.weight(1f))
-                    MomGlassDeltaTile("Birikim", thisMonth.third, prevMonth.third, true, currencyFormat, mint, coral, Modifier.weight(1f))
-                }
-            }
+    fun fmtPct(p: Int?): String = if (p == null) "—" else "${if (p >= 0) "+" else ""}%$p"
+
+    val vol = (thisMonth.first + thisMonth.second + thisMonth.third).coerceAtLeast(1.0)
+    val segments = if (thisMonth.first > 0.0 || thisMonth.second > 0.0 || thisMonth.third > 0.0) {
+        buildList {
+            if (thisMonth.first > 0.0) add(ExecutiveHeroSegment((thisMonth.first / vol).toFloat(), mint))
+            if (thisMonth.second > 0.0) add(ExecutiveHeroSegment((thisMonth.second / vol).toFloat(), coral))
+            if (thisMonth.third > 0.0) add(ExecutiveHeroSegment((thisMonth.third / vol).toFloat(), sky))
         }
-    }
-}
+    } else emptyList()
 
-@Composable
-private fun MomGlassDeltaTile(
-    label: String,
-    current: Double,
-    previous: Double,
-    positiveIsGood: Boolean,
-    format: NumberFormat,
-    mint: Color,
-    coral: Color,
-    modifier: Modifier = Modifier
-) {
-    val pct = if (previous > 0.0) (((current - previous) / previous) * 100.0).toInt() else null
-    val isGood = if (pct == null) true else if (positiveIsGood) pct >= 0 else pct <= 0
-    val deltaColor = if (pct == null) Color(0xFF94A3B8) else if (isGood) mint else coral
+    val statusColor = if (netDiff >= 0.0) mint else coral
 
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(13.dp),
-        color = Color.White.copy(alpha = 0.06f),
-        border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.10f))
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFF94A3B8),
-                maxLines = 1
+    ExecutiveHeroCard(
+        title = "BU AY vs ÖNCEKİ AY",
+        tag = filterLabel,
+        headlineText = "${if (thisNet > 0.0) "+" else ""}${currencyFormat.format(thisNet)}",
+        headlineColor = if (thisNet < 0.0) coral else Color(0xFFF8FAFC),
+        gradientColors = listOf(Color(0xFF151C2F), Color(0xFF0E1626), Color(0xFF0A111E)),
+        primaryGlowColor = sky,
+        secondaryGlowColor = mint,
+        headerStatusBadge = {
+            ExecutiveHeroStatusPill(
+                text = if (netDiffPct != null) {
+                    "${if (netDiffPct >= 0) "↗ +" else "↘ "}$netDiffPct%"
+                } else {
+                    "Aylık Kıyas"
+                },
+                accentColor = statusColor,
+                showDot = netDiffPct == null,
+                useMono = netDiffPct != null
             )
-            Text(
-                text = format.format(current),
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontFamily = JetBrainsMonoFamily,
-                    fontFeatureSettings = "tnum",
-                    fontSize = 13.sp
-                ),
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFFF8FAFC),
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
+        },
+        headlineRightPill = ExecutiveHeroRightPill(
+            text = "Önc: ${currencyFormat.format(prevNet)}",
+            useMono = true
+        ),
+        insightText = "Önceki aya göre: Gelir ${fmtPct(incPct)} · Gider ${fmtPct(expPct)} · Birikim ${fmtPct(savPct)}",
+        segments = segments,
+        tiles = listOf(
+            ExecutiveHeroKpiTileData(
+                label = "Gelir",
+                value = currencyFormat.format(thisMonth.first),
+                accentColor = mint
+            ),
+            ExecutiveHeroKpiTileData(
+                label = "Gider",
+                value = currencyFormat.format(thisMonth.second),
+                accentColor = coral
+            ),
+            ExecutiveHeroKpiTileData(
+                label = "Birikim",
+                value = currencyFormat.format(thisMonth.third),
+                accentColor = sky
             )
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = deltaColor.copy(alpha = 0.16f)
-            ) {
-                Text(
-                    text = if (pct == null) "Önc: ${format.format(previous)}" else "${if (pct >= 0) "+" else ""}%$pct",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = JetBrainsMonoFamily,
-                        fontFeatureSettings = "tnum",
-                        fontSize = 10.sp
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = deltaColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                )
-            }
-        }
-    }
+        ),
+        cardTestTag = "trend_mom_hero_card"
+    )
 }
 
 @Composable

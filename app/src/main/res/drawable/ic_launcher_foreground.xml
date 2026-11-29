@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/wealth_vault_logo_1795210078872"
+        android:drawable="@drawable/executive_fintech_icon_1795976927667"
         android:gravity="center" />
 </layer-list>
