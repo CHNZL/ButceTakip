@@ -46,103 +46,124 @@ object MarketDataFetcher {
         return prices
     }
 
+    private const val BROWSER_USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    private const val YK_PAGE_URL = "https://www.yapikredi.com.tr/yatirimci-kosesi/doviz-kurlari"
+    private const val YK_API_URL = "https://www.yapikredi.com.tr/api/exchange-rates/all"
+
+    private fun requestYapiKrediJson(cookies: Map<String, String> = emptyMap()): String? {
+        val connection = Jsoup.connect(YK_API_URL)
+            .userAgent(BROWSER_USER_AGENT)
+            .referrer(YK_PAGE_URL)
+            .header("Accept", "application/json, text/plain, */*")
+            .header("Accept-Language", "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7")
+            .header("X-Requested-With", "XMLHttpRequest")
+            .ignoreContentType(true)
+            .timeout(8000)
+        if (cookies.isNotEmpty()) {
+            connection.cookies(cookies)
+        }
+        val response = connection.execute()
+        return if (response.statusCode() == 200) response.body() else null
+    }
+
+    internal fun parseYapiKrediJson(rawJson: String): List<BankRate> {
+        val root = JSONObject(rawJson)
+        val ratesArray = root.optJSONArray("rates") ?: return emptyList()
+
+        val byCode = linkedMapOf<String, Pair<String, String>>()
+        for (i in 0 until ratesArray.length()) {
+            val item = ratesArray.optJSONObject(i) ?: continue
+            val code = item.optString("currency", "").trim().uppercase(Locale.ROOT)
+            val buy = item.optString("buy", "").trim()
+            val sell = item.optString("sell", "").trim()
+            if (code.isNotEmpty() && buy.isNotEmpty() && sell.isNotEmpty()) {
+                byCode[code] = formatToTwoDecimals(buy) to formatToTwoDecimals(sell)
+            }
+        }
+
+        val desired = listOf(
+            "USD" to "Amerikan Doları",
+            "EUR" to "Euro",
+            "XAU" to "Altın (gram)",
+            "XAG" to "Gümüş (gram)"
+        )
+
+        val result = mutableListOf<BankRate>()
+        for ((code, displayName) in desired) {
+            val pair = byCode[code] ?: continue
+            val buyVal = MarketPriceParser.parseDoubleOrNull(pair.first)
+            val sellVal = MarketPriceParser.parseDoubleOrNull(pair.second)
+            if (buyVal != null || sellVal != null) {
+                result.add(BankRate(code, displayName, pair.first, pair.second))
+            }
+        }
+        return result
+    }
+
     fun fetchYapiKrediRates(): List<BankRate> {
-        val rates = mutableListOf<BankRate>()
-        var success = false
+        // 1) Primary: Yapı Kredi official JSON endpoint used by doviz-kurlari page
         try {
-            val doc = Jsoup.connect("https://www.yapikredi.com.tr/yatirimci-kosesi/doviz-bilgileri/")
-                .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36")
-                .timeout(5000)
-                .get()
-
-            var usdBuy = "0,00"
-            var usdSell = "0,00"
-            var eurBuy = "0,00"
-            var eurSell = "0,00"
-            var xauBuy = ""
-            var xauSell = ""
-            var xagBuy = ""
-            var xagSell = ""
-            var foundAny = false
-
-            val rows = doc.select("table tbody tr")
-            for (row in rows) {
-                val cells = row.select("td")
-                if (cells.size >= 4) {
-                    val code = cells[0].text().trim().lowercase(Locale.ROOT)
-                    val name = cells[1].text().trim().lowercase(Locale("tr", "TR"))
-                    val buy = cells[2].text().trim()
-                    val sell = cells[3].text().trim()
-
-                    when {
-                        code == "usd" -> {
-                            usdBuy = buy; usdSell = sell; foundAny = true
-                        }
-                        code == "eur" -> {
-                            eurBuy = buy; eurSell = sell; foundAny = true
-                        }
-                        name.contains("altın") || name.contains("altin") || code.contains("xau") -> {
-                            xauBuy = buy; xauSell = sell; foundAny = true
-                        }
-                        name.contains("gümüş") || name.contains("gumus") || code.contains("xag") -> {
-                            xagBuy = buy; xagSell = sell; foundAny = true
-                        }
-                    }
-                }
+            val directBody = try {
+                requestYapiKrediJson()
+            } catch (_: Exception) {
+                null
+            }
+            val parsedDirect = if (!directBody.isNullOrBlank()) parseYapiKrediJson(directBody) else emptyList()
+            if (parsedDirect.isNotEmpty()) {
+                return parsedDirect
             }
 
-            if (foundAny) {
-                rates.add(BankRate("USD", "Amerikan Doları", usdBuy, usdSell))
-                rates.add(BankRate("EUR", "Euro", eurBuy, eurSell))
-                if (xauBuy.isEmpty()) {
-                    xauBuy = "0,00"; xauSell = "0,00"
-                }
-                rates.add(BankRate("XAU", "Altın (gram)", xauBuy, xauSell))
-                if (xagBuy.isEmpty()) {
-                    val buyD = MarketPriceParser.parseDoubleOrNull(xauBuy)
-                    if (buyD != null && buyD > 0.0) {
-                        val est = String.format(Locale("tr"), "%.2f", buyD / 85.0)
-                        xagBuy = est; xagSell = est
-                    } else {
-                        xagBuy = "0,00"; xagSell = "0,00"
-                    }
-                }
-                rates.add(BankRate("XAG", "Gümüş (gram)", xagBuy, xagSell))
-                success = true
+            // 2) Cookie-warmup retry: some CDN/WAF edges require session cookies from doviz-kurlari first
+            val pageRes = Jsoup.connect(YK_PAGE_URL)
+                .userAgent(BROWSER_USER_AGENT)
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .header("Accept-Language", "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7")
+                .timeout(8000)
+                .execute()
+            val cookieBody = requestYapiKrediJson(pageRes.cookies())
+            val parsedWithCookies = if (!cookieBody.isNullOrBlank()) parseYapiKrediJson(cookieBody) else emptyList()
+            if (parsedWithCookies.isNotEmpty()) {
+                return parsedWithCookies
             }
         } catch (e: Exception) {
             e.printStackTrace()
         }
 
-        if (!success || rates.isEmpty()) {
-            try {
-                val doc = Jsoup.connect("https://www.tcmb.gov.tr/kurlar/today.xml")
-                    .userAgent("Mozilla/5.0")
-                    .timeout(5000)
-                    .get()
-                val currencies = doc.select("Currency")
-                var usdBuy = "0,00"
-                var usdSell = "0,00"
-                var eurBuy = "0,00"
-                var eurSell = "0,00"
-                for (c in currencies) {
-                    if (c.attr("CurrencyCode") == "USD") {
-                        usdBuy = c.select("ForexBuying").text().replace(".", ",")
-                        usdSell = c.select("ForexSelling").text().replace(".", ",")
-                    } else if (c.attr("CurrencyCode") == "EUR") {
-                        eurBuy = c.select("ForexBuying").text().replace(".", ",")
-                        eurSell = c.select("ForexSelling").text().replace(".", ",")
+        // 3) Fallback: TCMB XML for USD/EUR if Yapı Kredi is temporarily unreachable
+        val fallbackRates = mutableListOf<BankRate>()
+        try {
+            val doc = Jsoup.connect("https://www.tcmb.gov.tr/kurlar/today.xml")
+                .userAgent(BROWSER_USER_AGENT)
+                .timeout(6000)
+                .get()
+            val currencies = doc.select("Currency")
+            var usdBuy = ""
+            var usdSell = ""
+            var eurBuy = ""
+            var eurSell = ""
+            for (c in currencies) {
+                when (c.attr("CurrencyCode")) {
+                    "USD" -> {
+                        usdBuy = formatToTwoDecimals(c.select("ForexBuying").text().replace(".", ","))
+                        usdSell = formatToTwoDecimals(c.select("ForexSelling").text().replace(".", ","))
+                    }
+                    "EUR" -> {
+                        eurBuy = formatToTwoDecimals(c.select("ForexBuying").text().replace(".", ","))
+                        eurSell = formatToTwoDecimals(c.select("ForexSelling").text().replace(".", ","))
                     }
                 }
-                rates.add(BankRate("USD", "Amerikan Doları", usdBuy, usdSell))
-                rates.add(BankRate("EUR", "Euro", eurBuy, eurSell))
-                rates.add(BankRate("XAU", "Altın (gram)", "0,00", "0,00"))
-                rates.add(BankRate("XAG", "Gümüş (gram)", "0,00", "0,00"))
-            } catch (_: Exception) {
-                // Keep empty if totally offline in background check
             }
+            if (usdBuy.isNotEmpty() && usdSell.isNotEmpty()) {
+                fallbackRates.add(BankRate("USD", "Amerikan Doları", usdBuy, usdSell))
+            }
+            if (eurBuy.isNotEmpty() && eurSell.isNotEmpty()) {
+                fallbackRates.add(BankRate("EUR", "Euro", eurBuy, eurSell))
+            }
+        } catch (_: Exception) {
+            // Return empty so caller keeps any previous valid rates instead of overwriting with 0,00
         }
-        return rates
+        return fallbackRates
     }
 
     fun fetchZiraatRates(): List<BankRate> {

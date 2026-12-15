@@ -387,126 +387,13 @@ class BudgetViewModel(
         _isFetchingBankRates.value = true
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val rates = mutableListOf<BankRate>()
-                var success = false
-                try {
-                    val doc = Jsoup.connect("https://www.yapikredi.com.tr/yatirimci-kosesi/doviz-bilgileri/")
-                        .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36")
-                        .timeout(4000)
-                        .get()
-                    
-                    var usdBuy = "32,62"
-                    var usdSell = "34,29"
-                    var eurBuy = "35,55"
-                    var eurSell = "37,35"
-                    var xauBuy = ""
-                    var xauSell = ""
-                    var xagBuy = ""
-                    var xagSell = ""
-                    var foundAny = false
-
-                    val rows = doc.select("table tbody tr")
-                    for (row in rows) {
-                        val cells = row.select("td")
-                        // Based on inspection: [Code, Name, Buy, Sell, Change%]
-                        if (cells.size >= 4) {
-                            val code = cells[0].text().trim().lowercase()
-                            val name = cells[1].text().trim().lowercase()
-                            val buy = cells[2].text().trim()
-                            val sell = cells[3].text().trim()
-                            
-                            if (code == "usd") {
-                                usdBuy = buy
-                                usdSell = sell
-                                foundAny = true
-                            } else if (code == "eur") {
-                                eurBuy = buy
-                                eurSell = sell
-                                foundAny = true
-                            } else if (name.contains("altın") || name.contains("altin") || code.contains("xau")) {
-                                xauBuy = buy
-                                xauSell = sell
-                                foundAny = true
-                            } else if (name.contains("gümüş") || name.contains("gumus") || code.contains("xag")) {
-                                xagBuy = buy
-                                xagSell = sell
-                                foundAny = true
-                            }
-                        }
-                    }
-
-                    if (foundAny) {
-                        rates.add(BankRate("USD", "Amerikan Doları", usdBuy, usdSell))
-                        rates.add(BankRate("EUR", "Euro", eurBuy, eurSell))
-                        // If scrape failed, notify user in UI if possible, instead of silent hardcoding
-                        // For now allow manual entry as the primary source for Bank Prices if scraping fails
-                        if (xauBuy.isEmpty()) {
-                             xauBuy = "0,00"
-                             xauSell = "0,00"
-                        }
-                        rates.add(BankRate("XAU", "Altın (gram)", xauBuy, xauSell))
-
-                        if (xagBuy.isEmpty()) {
-                            try {
-                                val buyD = xauBuy.replace(".", "").replace(",", ".").trim().toDouble()
-                                val sBuy = buyD / 85.0
-                                val sSell = buyD / 85.0
-                                xagBuy = String.format(java.util.Locale("tr"), "%.2f", sBuy)
-                                xagSell = String.format(java.util.Locale("tr"), "%.2f", sSell)
-                            } catch (e: Exception) {
-                                xagBuy = "34,90"
-                                xagSell = "41,60"
-                            }
-                        }
-                        rates.add(BankRate("XAG", "Gümüş (gram)", xagBuy, xagSell))
-                        success = true
-                    }
-                } catch(e: Exception) { 
-                    e.printStackTrace()
+                val rates = com.example.data.MarketDataFetcher.fetchYapiKrediRates()
+                if (rates.isNotEmpty()) {
+                    _bankRates.value = rates
+                    val sdf = java.text.SimpleDateFormat("HH:mm", java.util.Locale.forLanguageTag("tr-TR"))
+                    _lastBankRateUpdate.value = sdf.format(java.util.Date())
+                    evaluateLiveAlarmsInBackground()
                 }
-                
-                if (!success || rates.isEmpty()) {
-                    // FALLBACK: Read from reliable TCMB XML for currencies
-                    try {
-                        val doc = Jsoup.connect("https://www.tcmb.gov.tr/kurlar/today.xml")
-                            .userAgent("Mozilla/5.0")
-                            .timeout(5000)
-                            .get()
-                            
-                        val currencies = doc.select("Currency")
-                        var usdAlis = "-"
-                        var usdSatis = "-"
-                        var eurAlis = "-"
-                        var eurSatis = "-"
-                        for (c in currencies) {
-                            if (c.attr("CurrencyCode") == "USD") {
-                                usdAlis = c.select("ForexBuying").text().replace(".", ",")
-                                usdSatis = c.select("ForexSelling").text().replace(".", ",")
-                            } else if (c.attr("CurrencyCode") == "EUR") {
-                                eurAlis = c.select("ForexBuying").text().replace(".", ",")
-                                eurSatis = c.select("ForexSelling").text().replace(".", ",")
-                            }
-                        }
-                        
-                        rates.add(BankRate("USD", "Amerikan Doları", usdAlis, usdSatis))
-                        rates.add(BankRate("EUR", "Euro", eurAlis, eurSatis))
-                        
-                        // Pick Gold from existing goldPrices fallback or placeholder
-                        rates.add(BankRate("XAU", "Altın (gram)", "0,00", "0,00"))
-                        rates.add(BankRate("XAG", "Gümüş (gram)", "0,00", "0,00"))                
-                    } catch(e: Exception) {
-                        // Hardcode fail safe so UI looks complete
-                        rates.add(BankRate("USD", "Amerikan Doları", "0,00", "0,00"))
-                        rates.add(BankRate("EUR", "Euro", "0,00", "0,00"))
-                        rates.add(BankRate("XAU", "Altın (gram)", "0,00", "0,00"))
-                        rates.add(BankRate("XAG", "Gümüş (gram)", "0,00", "0,00"))
-                    }
-                }
-                
-                _bankRates.value = rates
-                val sdf = java.text.SimpleDateFormat("HH:mm", java.util.Locale("tr"))
-                _lastBankRateUpdate.value = sdf.format(java.util.Date())
-                evaluateLiveAlarmsInBackground()
             } catch (e: Exception) {
                 e.printStackTrace()
             } finally {

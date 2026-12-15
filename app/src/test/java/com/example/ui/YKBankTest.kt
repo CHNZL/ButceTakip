@@ -1,31 +1,28 @@
 package com.example.ui
 
+import com.example.data.MarketDataFetcher
+import com.example.data.MarketPriceParser
+import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.jsoup.Jsoup
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class YKBankTest {
     @Test
     fun parseBankRates() {
-        val doc = Jsoup.connect("https://www.yapikredi.com.tr/yatirimci-kosesi/doviz-bilgileri/")
-            .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36")
-            .get()
-            
-        println("Title: " + doc.title())
-        
-        // Let's try to find target elements by reading the text
-        val text = doc.body().text()
-        
-        println("Text: " + text.take(1500))
-        
-        val rows = doc.select(".table, tr, td, .currencyRow")
-        var count = 0
-        for(row in rows) {
-            val t = row.text()
-            if(t.contains("USD") || t.contains("EUR") || t.contains("XAU") || t.contains("XAG")) {
-                println("Found target: " + t)
-                count++
-                if (count > 20) break
-            }
+        val rates = MarketDataFetcher.fetchYapiKrediRates()
+        println("LIVE YAPI KREDI RATES (${rates.size}):")
+        rates.forEach { println("  ${it.code} (${it.name}) -> Alış: ${it.buy} | Satış: ${it.sell}") }
+
+        val byCode = rates.associateBy { it.code }
+        listOf("USD", "EUR", "XAU", "XAG").forEach { code ->
+            val rate = byCode[code]
+            assertTrue("Expected non-null rate for $code", rate != null)
+            val buy = MarketPriceParser.parseDoubleOrNull(rate!!.buy) ?: 0.0
+            val sell = MarketPriceParser.parseDoubleOrNull(rate.sell) ?: 0.0
+            assertTrue("Expected positive buy rate for $code, got ${rate.buy}", buy > 0.0)
+            assertTrue("Expected positive sell rate for $code, got ${rate.sell}", sell > 0.0)
         }
     }
 }

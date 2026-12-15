@@ -722,7 +722,7 @@ fun resolveCurrentUnitPrice(
 
     fun parseVal(s: String?): Double? {
         if (s == null || s.isBlank() || s == "-") return null
-        return com.example.util.parseFormattedAmount(s)
+        return com.example.util.parseFormattedAmount(s)?.takeIf { it > 0.0 }
     }
 
     val marketMatch = preferenceManager?.getMarketMatch(category)
