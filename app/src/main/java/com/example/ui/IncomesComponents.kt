@@ -53,9 +53,8 @@ internal fun isRegularIncomeTx(tx: Transaction): Boolean {
 }
 
 /**
- * Executive Emerald-Metallic Income Vault Hero Card.
- * Mirrors the Private Banking visual hierarchy of Anasayfa while spotlighting
- * income stability (Regular vs Extra), MoM growth, and 3 recessed glass KPI tiles.
+ * Compact Theme-Adaptive Income Summary Header.
+ * Keeps total income, MoM trend badge, regular vs extra split bar, and 3 compact metrics.
  */
 @Composable
 fun IncomeExecutiveHeroCard(
@@ -74,115 +73,195 @@ fun IncomeExecutiveHeroCard(
     format: NumberFormat,
     modifier: Modifier = Modifier
 ) {
-    val mint = Color(0xFF34D399)
-    val sky = Color(0xFF38BDF8)
-    val coral = Color(0xFFFB7185)
-    val amber = Color(0xFFFBBF24)
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val mint = if (isDark) Color(0xFF34D399) else Color(0xFF059669)
+    val sky = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+    val coral = if (isDark) Color(0xFFFB7185) else Color(0xFFE11D48)
+    val amber = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706)
 
     val regularRatio = if (displayedTotal > 0.0) (regularTotal / displayedTotal).toFloat().coerceIn(0f, 1f) else 0f
     val regularPct = (regularRatio * 100).toInt()
     val extraPct = (100 - regularPct).coerceAtLeast(0)
 
-    val segments = if (displayedTotal > 0.0) {
-        buildList {
-            if (regularRatio > 0f) add(ExecutiveHeroSegment(regularRatio, mint))
-            if (regularRatio < 1f) add(ExecutiveHeroSegment(1f - regularRatio, sky))
-        }
-    } else emptyList()
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val borderColor = if (isDark) CyberBorderStroke else Color(0xFFDCE4EF)
+    val chipBg = if (isDark) Color(0xFF141D2E) else Color(0xFFF4F7FB)
 
-    ExecutiveHeroCard(
-        title = "TOPLAM GELİR",
-        tag = periodTag,
-        headlineText = if (isBalanceHidden) "•••••••• ₺" else format.format(displayedTotal),
-        headlineColor = mint,
-        gradientColors = listOf(Color(0xFF07261E), Color(0xFF0D202F), Color(0xFF0A1422)),
-        primaryGlowColor = mint,
-        secondaryGlowColor = sky,
-        headerStatusBadge = if (showMomBadge && momPct != null) {
-            {
-                val isUp = momPct >= 0.0
-                val badgeColor = if (isUp) mint else coral
-                ExecutiveHeroStatusPill(
-                    text = String.format(Locale("tr"), "%s%.1f%%", if (isUp) "↗ +" else "↘ ", momPct),
-                    accentColor = badgeColor,
-                    showDot = false,
-                    useMono = true
-                )
-            }
-        } else null,
-        headerTrailingAction = {
-            ExecutiveHeroVisibilityButton(
-                isHidden = isBalanceHidden,
-                contentDescription = "Gelirleri Gizle veya Göster",
-                onToggle = onToggleVisibility,
-                testTag = "incomes_visibility_toggle"
-            )
-        },
-        headlineRightPill = ExecutiveHeroRightPill(
-            text = "$displayedCount kayıt"
-        ),
-        insightCustomRow = if (displayedTotal > 0.0) {
-            {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("incomes_hero_card"),
+        shape = RoundedCornerShape(18.dp),
+        color = surfaceColor,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = if (isDark) 0.dp else 1.5.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        modifier = Modifier.weight(1f, fill = false)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(mint))
+                        Text(
+                            text = "TOPLAM GELİR",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Surface(shape = RoundedCornerShape(6.dp), color = chipBg) {
+                            Text(
+                                text = "$periodTag · $displayedCount kayıt",
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                maxLines = 1
+                            )
+                        }
+                        if (showMomBadge && momPct != null) {
+                            val isUp = momPct >= 0.0
+                            val badgeColor = if (isUp) mint else coral
+                            Surface(
+                                shape = RoundedCornerShape(99.dp),
+                                color = badgeColor.copy(alpha = if (isDark) 0.16f else 0.11f)
+                            ) {
+                                Text(
+                                    text = String.format(Locale("tr"), "%s%.1f%%", if (isUp) "↗ +" else "↘ ", momPct),
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = badgeColor,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (isBalanceHidden) "•••••••• ₺" else format.format(displayedTotal),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = mint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(
+                    onClick = onToggleVisibility,
+                    modifier = Modifier.testTag("incomes_visibility_toggle")
+                ) {
+                    Icon(
+                        imageVector = if (isBalanceHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = "Gelirleri Gizle veya Göster",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            if (displayedTotal > 0.0) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(chipBg),
+                        horizontalArrangement = Arrangement.spacedBy(1.5.dp)
+                    ) {
+                        if (regularRatio > 0f) {
+                            Box(modifier = Modifier.fillMaxHeight().weight(regularRatio).background(mint))
+                        }
+                        if (regularRatio < 1f) {
+                            Box(modifier = Modifier.fillMaxHeight().weight(1f - regularRatio).background(sky))
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                         Text(
                             text = "Sabit %$regularPct · ${if (isBalanceHidden) "••••" else format.format(regularTotal)}",
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFCBD5E1),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(sky))
                         Text(
                             text = "Ek %$extraPct · ${if (isBalanceHidden) "••••" else format.format(extraTotal)}",
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFCBD5E1),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
-        } else null,
-        insightText = if (displayedTotal <= 0.0) "Seçili dönemde henüz gelir kaydı bulunmuyor" else null,
-        segments = segments,
-        tiles = listOf(
-            ExecutiveHeroKpiTileData(
-                label = "Bu Ay",
-                value = if (isBalanceHidden) "••••" else format.format(totalThisMonth),
-                accentColor = mint
-            ),
-            ExecutiveHeroKpiTileData(
-                label = "Geçen Ay",
-                value = if (isBalanceHidden) "••••" else format.format(totalPrevMonth),
-                accentColor = sky
-            ),
-            ExecutiveHeroKpiTileData(
-                label = "6 Ay Ort.",
-                value = if (isBalanceHidden) "••••" else format.format(sixMonthAvg),
-                accentColor = amber
-            )
-        ),
-        cardTestTag = "incomes_hero_card",
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CompactInfoStatChip("Bu Ay", if (isBalanceHidden) "••••" else format.format(totalThisMonth), mint, chipBg, Modifier.weight(1f))
+                CompactInfoStatChip("Geçen Ay", if (isBalanceHidden) "••••" else format.format(totalPrevMonth), sky, chipBg, Modifier.weight(1f))
+                CompactInfoStatChip("6 Ay Ort.", if (isBalanceHidden) "••••" else format.format(sixMonthAvg), amber, chipBg, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactInfoStatChip(
+    label: String,
+    value: String,
+    accentColor: Color,
+    containerColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(11.dp),
+        color = containerColor,
         modifier = modifier
-    )
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(accentColor))
+                Text(
+                    text = label,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+            Text(
+                text = value,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }
 
 /**

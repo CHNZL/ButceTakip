@@ -40,9 +40,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Executive Ledger Hero Card for Geçmiş screen.
- * Deep metallic obsidian-indigo surface with live period summary,
- * integrated PDF export button, proportional cashflow bar, and 3 recessed KPI tiles.
+ * Compact Theme-Adaptive Ledger Summary Header for Geçmiş.
+ * Displays net period balance, PDF report export action, and 3 cashflow totals.
  */
 @Composable
 fun HistoryExecutiveHeroCard(
@@ -56,104 +55,191 @@ fun HistoryExecutiveHeroCard(
     onExportPdf: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val netBalance = totalIncome - totalExpense - totalSaving
 
-    val mint = Color(0xFF34D399)
-    val coral = Color(0xFFFB7185)
-    val sky = Color(0xFF38BDF8)
-    val indigo = Color(0xFF818CF8)
-    val amber = Color(0xFFFBBF24)
-    val netColor = if (netBalance >= 0) mint else coral
+    val mint = if (isDark) Color(0xFF34D399) else Color(0xFF059669)
+    val coral = if (isDark) Color(0xFFFB7185) else Color(0xFFE11D48)
+    val sky = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+    val amber = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706)
 
     val totalVolume = (totalIncome + totalExpense + totalSaving).coerceAtLeast(1.0)
     val incWeight = (totalIncome / totalVolume).toFloat().coerceIn(0f, 1f)
     val expWeight = (totalExpense / totalVolume).toFloat().coerceIn(0f, 1f)
     val savWeight = (totalSaving / totalVolume).toFloat().coerceIn(0f, 1f)
 
-    val segments = if (totalIncome > 0 || totalExpense > 0 || totalSaving > 0) {
-        listOf(
-            ExecutiveHeroSegment(incWeight, mint),
-            ExecutiveHeroSegment(expWeight, coral),
-            ExecutiveHeroSegment(savWeight, sky)
-        )
-    } else emptyList()
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val borderColor = if (isDark) CyberBorderStroke else Color(0xFFDCE4EF)
+    val chipBg = if (isDark) Color(0xFF141D2E) else Color(0xFFF4F7FB)
 
-    ExecutiveHeroCard(
-        title = "İŞLEM DEFTERİ",
-        tag = "$periodLabel · $recordCount",
-        headlineText = "${if (netBalance > 0) "+" else ""}${currencyFormat.format(netBalance)}",
-        headlineColor = if (netBalance < 0.0) coral else Color(0xFFF8FAFC),
-        gradientColors = listOf(Color(0xFF15192B), Color(0xFF101929), Color(0xFF0A1220)),
-        primaryGlowColor = indigo,
-        secondaryGlowColor = netColor,
-        headerTrailingAction = {
-            Surface(
-                onClick = onExportPdf,
-                shape = RoundedCornerShape(9.dp),
-                color = coral.copy(alpha = 0.16f),
-                border = BorderStroke(0.7.dp, coral.copy(alpha = 0.42f)),
-                modifier = Modifier
-                    .height(28.dp)
-                    .testTag("pdf_export_btn")
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("history_hero_card"),
+        shape = RoundedCornerShape(18.dp),
+        color = surfaceColor,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = if (isDark) 0.dp else 1.5.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PictureAsPdf,
-                        contentDescription = "PDF Rapor İndir",
-                        tint = coral,
-                        modifier = Modifier.size(13.dp)
-                    )
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "DÖNEM NET AKIŞI",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Surface(shape = RoundedCornerShape(6.dp), color = chipBg) {
+                            Text(
+                                text = "$periodLabel · $recordCount",
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                maxLines = 1
+                            )
+                        }
+                        if (pendingCount > 0) {
+                            Surface(
+                                shape = RoundedCornerShape(99.dp),
+                                color = amber.copy(alpha = if (isDark) 0.16f else 0.11f)
+                            ) {
+                                Text(
+                                    text = "$pendingCount bekleyen",
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = amber,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "PDF",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 11.sp,
+                        text = "${if (netBalance > 0) "+" else ""}${currencyFormat.format(netBalance)}",
+                        style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFFFFE4E6),
+                        color = if (netBalance < 0.0) coral else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        softWrap = false
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+
+                Surface(
+                    onClick = onExportPdf,
+                    shape = RoundedCornerShape(10.dp),
+                    color = coral.copy(alpha = if (isDark) 0.16f else 0.10f),
+                    border = BorderStroke(0.7.dp, coral.copy(alpha = 0.36f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("pdf_export_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PictureAsPdf,
+                            contentDescription = "PDF Rapor İndir",
+                            tint = coral,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "PDF",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = coral,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
             }
-        },
-        headlineRightPill = when {
-            pendingCount > 0 -> ExecutiveHeroRightPill(
-                text = "$pendingCount bekleyen",
-                textColor = amber,
-                containerColor = amber.copy(alpha = 0.16f),
-                borderColor = amber.copy(alpha = 0.36f),
-                icon = Icons.Rounded.Schedule
-            )
-            recordCount > 0 -> ExecutiveHeroRightPill(
-                text = "$recordCount kayıt"
-            )
-            else -> null
-        },
-        insightText = "Dönem net nakit akışı · Gelir − Gider − Birikim",
-        segments = segments,
-        tiles = listOf(
-            ExecutiveHeroKpiTileData(
-                label = "Gelir",
-                value = currencyFormat.format(totalIncome),
-                accentColor = mint
-            ),
-            ExecutiveHeroKpiTileData(
-                label = "Gider",
-                value = currencyFormat.format(totalExpense),
-                accentColor = coral
-            ),
-            ExecutiveHeroKpiTileData(
-                label = "Birikim",
-                value = currencyFormat.format(totalSaving),
-                accentColor = sky
-            )
-        ),
-        cardTestTag = "history_hero_card",
+
+            if (totalIncome > 0 || totalExpense > 0 || totalSaving > 0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(chipBg),
+                    horizontalArrangement = Arrangement.spacedBy(1.5.dp)
+                ) {
+                    if (incWeight > 0f) Box(modifier = Modifier.fillMaxHeight().weight(incWeight).background(mint))
+                    if (expWeight > 0f) Box(modifier = Modifier.fillMaxHeight().weight(expWeight).background(coral))
+                    if (savWeight > 0f) Box(modifier = Modifier.fillMaxHeight().weight(savWeight).background(sky))
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CompactHistoryStatChip("Gelir", currencyFormat.format(totalIncome), mint, chipBg, Modifier.weight(1f))
+                CompactHistoryStatChip("Gider", currencyFormat.format(totalExpense), coral, chipBg, Modifier.weight(1f))
+                CompactHistoryStatChip("Birikim", currencyFormat.format(totalSaving), sky, chipBg, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactHistoryStatChip(
+    label: String,
+    value: String,
+    accentColor: Color,
+    containerColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(11.dp),
+        color = containerColor,
         modifier = modifier
-    )
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(accentColor))
+                Text(
+                    text = label,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+            Text(
+                text = value,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }
 
 /**

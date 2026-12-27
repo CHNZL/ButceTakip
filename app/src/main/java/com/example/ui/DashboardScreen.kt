@@ -102,10 +102,12 @@ fun DashboardScreen(
     }
     var showAddGoalDialog by rememberSaveable { mutableStateOf(false) }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var movementsSubTab by rememberSaveable { mutableIntStateOf(0) }
+    var previousMainTab by rememberSaveable { mutableIntStateOf(0) }
     var showProfileMenu by remember { mutableStateOf(false) }
 
     BackHandler(enabled = selectedTab != 0) {
-        selectedTab = 0
+        selectedTab = if (selectedTab in listOf(4, 5, 6)) previousMainTab.coerceIn(0, 3) else 0
     }
     val appThemeColors = LocalAppThemeColors.current
 
@@ -141,71 +143,114 @@ fun DashboardScreen(
     val savedPicUrl = viewModel.preferenceManager.profilePicUrl
     val savedName = viewModel.preferenceManager.userName.takeIf { it.isNotBlank() } ?: "Gizli Kullanici"
 
+    val currentMonthEndAnchor = remember {
+        Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            add(Calendar.MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+    val pendingBillsCount = remember(uiState.transactions, currentMonthEndAnchor) {
+        uiState.transactions.count {
+            it.type == TransactionType.EXPENSE && !it.isPaid && it.timestamp < currentMonthEndAnchor
+        }
+    }
+
     Scaffold(
         containerColor = mainBgColor,
         topBar = {
             TopAppBar(
-                title = { 
+                navigationIcon = {
+                    if (selectedTab in listOf(4, 5, 6)) {
+                        IconButton(
+                            onClick = { selectedTab = previousMainTab.coerceIn(0, 3) },
+                            modifier = Modifier.testTag("top_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Geri",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                },
+                title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val isOnlineDot = (authState is com.example.viewmodel.AuthState.Authenticated) ||
-                            (currentUserId.isNotBlank() && currentUserId != "offline_user")
-                        Box(modifier = Modifier.size(40.dp)) {
-                            Surface(
+                        if (selectedTab !in listOf(4, 5, 6)) {
+                            val isOnlineDot = (authState is com.example.viewmodel.AuthState.Authenticated) ||
+                                (currentUserId.isNotBlank() && currentUserId != "offline_user")
+                            IconButton(
                                 onClick = { showProfileMenu = true },
-                                shape = CircleShape,
-                                color = secondaryContainerColor,
-                                border = BorderStroke(
-                                    width = 1.dp,
-                                    color = if (isDark) Color(0xFF28354D) else Color(0xFFCBD5E1)
-                                ),
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .testTag("profile_avatar_button")
+                                modifier = Modifier.testTag("profile_avatar_button")
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    val resolvedPicUrl = (authState as? com.example.viewmodel.AuthState.Authenticated)?.profilePictureUrl
-                                        ?: savedPicUrl.takeIf { it.isNotBlank() }
-                                    if (resolvedPicUrl != null) {
-                                        AsyncImage(
-                                            model = resolvedPicUrl,
-                                            contentDescription = "Profil Menüsünü Aç",
-                                            modifier = Modifier.fillMaxSize().clip(CircleShape),
-                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                                        )
-                                    } else {
-                                        val initialChar = when {
-                                            authState is com.example.viewmodel.AuthState.Authenticated ->
-                                                (authState as com.example.viewmodel.AuthState.Authenticated).userName
-                                            savedName != "Gizli Kullanici" -> savedName
-                                            currentUserId.isNotBlank() -> currentUserId
-                                            else -> "C"
-                                        }.trim().take(1).uppercase()
-                                        Text(
-                                            text = initialChar,
-                                            fontWeight = FontWeight.Bold,
-                                            color = onSecondaryContainerColor
+                                Box(modifier = Modifier.size(38.dp)) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = secondaryContainerColor,
+                                        border = BorderStroke(
+                                            width = 1.dp,
+                                            color = if (isDark) Color(0xFF28354D) else Color(0xFFCBD5E1)
+                                        ),
+                                        modifier = Modifier.fillMaxSize()
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            val resolvedPicUrl = (authState as? com.example.viewmodel.AuthState.Authenticated)?.profilePictureUrl
+                                                ?: savedPicUrl.takeIf { it.isNotBlank() }
+                                            if (resolvedPicUrl != null) {
+                                                AsyncImage(
+                                                    model = resolvedPicUrl,
+                                                    contentDescription = "Profil Menüsünü Aç",
+                                                    modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                                )
+                                            } else {
+                                                val initialChar = when {
+                                                    authState is com.example.viewmodel.AuthState.Authenticated ->
+                                                        (authState as com.example.viewmodel.AuthState.Authenticated).userName
+                                                    savedName != "Gizli Kullanici" -> savedName
+                                                    currentUserId.isNotBlank() -> currentUserId
+                                                    else -> "C"
+                                                }.trim().take(1).uppercase()
+                                                Text(
+                                                    text = initialChar,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = onSecondaryContainerColor
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (isOnlineDot) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .size(11.dp)
+                                                .clip(CircleShape)
+                                                .background(mainBgColor)
+                                                .padding(1.8.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFF10B981))
                                         )
                                     }
                                 }
                             }
-                            if (isOnlineDot) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .size(11.dp)
-                                        .clip(CircleShape)
-                                        .background(mainBgColor)
-                                        .padding(1.8.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF10B981))
-                                )
-                            }
+                            Spacer(modifier = Modifier.width(6.dp))
                         }
-                        Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             val greetingName = if (savedName != "Gizli Kullanici" && savedName.isNotBlank()) savedName.split(" ").first() else "Cihan"
                             Text(
-                                text = if (selectedTab == 0) "Merhaba, $greetingName" else when(selectedTab) { 1 -> "Gelirler"; 2 -> "Ödeme Takibi"; 3 -> "Birikim & Portföy"; 4 -> "Geçmiş"; 5 -> "Analiz"; 7 -> "Hesaplayıcı"; 8 -> "Konut Kredisi"; else -> "Ayarlar" },
+                                text = when (selectedTab) {
+                                    0 -> "Merhaba, $greetingName"
+                                    1 -> "Hareketler"
+                                    2 -> "Birikim & Portföy"
+                                    3 -> "Analiz"
+                                    4 -> "Ayarlar"
+                                    5 -> "Hesaplayıcı"
+                                    6 -> "Konut Kredisi"
+                                    else -> "Ayarlar"
+                                },
                                 style = MaterialTheme.typography.titleLarge,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -224,22 +269,49 @@ fun DashboardScreen(
                 },
                 actions = {
                     val isDarkMode by viewModel.darkThemeEnabled.collectAsStateWithLifecycle()
-                    Surface(
+                    if (selectedTab != 4) {
+                        IconButton(
+                            onClick = {
+                                if (selectedTab <= 3) previousMainTab = selectedTab
+                                selectedTab = 4
+                            },
+                            modifier = Modifier.testTag("top_settings_button")
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isDarkMode) Color(0xFF182030) else Color(0xFFEEF2F7),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Settings,
+                                        contentDescription = "Ayarlar",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    IconButton(
                         onClick = { viewModel.toggleDarkTheme(!isDarkMode) },
-                        shape = CircleShape,
-                        color = if (isDarkMode) Color(0xFF182030) else Color(0xFFEEF2F7),
                         modifier = Modifier
-                            .padding(end = 8.dp)
-                            .size(40.dp)
+                            .padding(end = 4.dp)
                             .testTag("theme_mode_toggle")
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isDarkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                                contentDescription = if (isDarkMode) "Açık Temaya Geç" else "Koyu Temaya Geç",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(19.dp)
-                            )
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isDarkMode) Color(0xFF182030) else Color(0xFFEEF2F7),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isDarkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                    contentDescription = if (isDarkMode) "Açık Temaya Geç" else "Koyu Temaya Geç",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
                         }
                     }
                 },
@@ -249,92 +321,114 @@ fun DashboardScreen(
             )
         },
         bottomBar = {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)),
-                color = appThemeColors.navBarContainer,
-                border = BorderStroke(1.dp, if (isDark) Color(0xFF1E283E).copy(alpha = 0.7f) else Color(0xFFE2E8F0))
-            ) {
-                NavigationBar(
-                    containerColor = Color.Transparent,
-                    contentColor = appThemeColors.navBarUnselected,
-                    tonalElevation = 0.dp
+            if (selectedTab <= 3) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)),
+                    color = appThemeColors.navBarContainer,
+                    border = BorderStroke(1.dp, if (isDark) Color(0xFF1E283E).copy(alpha = 0.7f) else Color(0xFFE2E8F0))
                 ) {
-                    val navColors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = appThemeColors.navBarSelectedText,
-                        selectedTextColor = if (isDark) appThemeColors.accentColor else MaterialTheme.colorScheme.primary,
-                        indicatorColor = appThemeColors.navBarIndicator,
-                        unselectedIconColor = appThemeColors.navBarUnselected,
-                        unselectedTextColor = appThemeColors.navBarUnselected
-                    )
+                    NavigationBar(
+                        containerColor = Color.Transparent,
+                        contentColor = appThemeColors.navBarUnselected,
+                        tonalElevation = 0.dp
+                    ) {
+                        val navColors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = appThemeColors.navBarSelectedText,
+                            selectedTextColor = if (isDark) appThemeColors.accentColor else MaterialTheme.colorScheme.primary,
+                            indicatorColor = appThemeColors.navBarIndicator,
+                            unselectedIconColor = appThemeColors.navBarUnselected,
+                            unselectedTextColor = appThemeColors.navBarUnselected
+                        )
 
-                NavigationBarItem(
-                    icon = { Icon(Icons.Rounded.Home, contentDescription = "Anasayfa") },
-                    label = { Text("Anasayfa", maxLines = 1, softWrap = false, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold) },
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    alwaysShowLabel = true,
-                    colors = navColors
-                )
-                NavigationBarItem(
-                    icon = { Icon(Icons.Rounded.TrendingUp, contentDescription = "Gelirler") },
-                    label = { Text("Gelirler", maxLines = 1, softWrap = false, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold) },
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    alwaysShowLabel = true,
-                    colors = navColors
-                )
-                NavigationBarItem(
-                    icon = { Icon(Icons.Rounded.CreditCard, contentDescription = "Ödemeler") },
-                    label = { Text("Ödemeler", maxLines = 1, softWrap = false, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold) },
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    alwaysShowLabel = true,
-                    colors = navColors
-                )
-                NavigationBarItem(
-                    icon = { Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = "Birikim") },
-                    label = { Text("Birikim", maxLines = 1, softWrap = false, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold) },
-                    selected = selectedTab == 3,
-                    onClick = { selectedTab = 3 },
-                    alwaysShowLabel = true,
-                    colors = navColors
-                )
-                NavigationBarItem(
-                    icon = { Icon(Icons.Rounded.History, contentDescription = "Geçmiş") },
-                    label = { Text("Geçmiş", maxLines = 1, softWrap = false, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold) },
-                    selected = selectedTab == 4,
-                    onClick = { selectedTab = 4 },
-                    alwaysShowLabel = true,
-                    colors = navColors
-                )
-                NavigationBarItem(
-                    icon = { Icon(Icons.Rounded.PieChart, contentDescription = "Analiz") },
-                    label = { Text("Analiz", maxLines = 1, softWrap = false, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold) },
-                    selected = selectedTab == 5,
-                    onClick = { selectedTab = 5 },
-                    alwaysShowLabel = true,
-                    colors = navColors
-                )
+                        NavigationBarItem(
+                            icon = { Icon(Icons.Rounded.Home, contentDescription = "Anasayfa") },
+                            label = { Text("Anasayfa", maxLines = 1, softWrap = false, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) },
+                            selected = selectedTab == 0,
+                            onClick = { selectedTab = 0 },
+                            alwaysShowLabel = true,
+                            colors = navColors,
+                            modifier = Modifier.testTag("nav_tab_home")
+                        )
+                        NavigationBarItem(
+                            icon = {
+                                BadgedBox(
+                                    badge = {
+                                        if (pendingBillsCount > 0) {
+                                            Badge(
+                                                containerColor = Color(0xFFE11D48),
+                                                contentColor = Color.White
+                                            ) {
+                                                Text(
+                                                    text = if (pendingBillsCount > 9) "9+" else pendingBillsCount.toString(),
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    Icon(Icons.Rounded.ReceiptLong, contentDescription = "Hareketler")
+                                }
+                            },
+                            label = { Text("Hareketler", maxLines = 1, softWrap = false, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) },
+                            selected = selectedTab == 1,
+                            onClick = { selectedTab = 1 },
+                            alwaysShowLabel = true,
+                            colors = navColors,
+                            modifier = Modifier.testTag("nav_tab_movements")
+                        )
+                        NavigationBarItem(
+                            icon = { Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = "Birikim") },
+                            label = { Text("Birikim", maxLines = 1, softWrap = false, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) },
+                            selected = selectedTab == 2,
+                            onClick = { selectedTab = 2 },
+                            alwaysShowLabel = true,
+                            colors = navColors,
+                            modifier = Modifier.testTag("nav_tab_savings")
+                        )
+                        NavigationBarItem(
+                            icon = { Icon(Icons.Rounded.PieChart, contentDescription = "Analiz") },
+                            label = { Text("Analiz", maxLines = 1, softWrap = false, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) },
+                            selected = selectedTab == 3,
+                            onClick = { selectedTab = 3 },
+                            alwaysShowLabel = true,
+                            colors = navColors,
+                            modifier = Modifier.testTag("nav_tab_analytics")
+                        )
+                    }
+                }
             }
-        }
-    },
+        },
         floatingActionButton = {
-            if (selectedTab != 4 && selectedTab != 5 && selectedTab != 6) {
-                FloatingActionButton(
-                    onClick = { 
+            if (selectedTab in 0..2) {
+                val fabLabel = when (selectedTab) {
+                    1 -> when (movementsSubTab) {
+                        0 -> "Ödeme Ekle"
+                        1 -> "Gelir Ekle"
+                        else -> "İşlem Ekle"
+                    }
+                    2 -> "Birikim Ekle"
+                    else -> "İşlem Ekle"
+                }
+                ExtendedFloatingActionButton(
+                    onClick = {
                         editingTransactionId = null
                         editingTransactionFallback = null
-                        showAddDialog = true 
+                        initialSavingCategory = null
+                        initialQuickAmount = null
+                        initialQuickPerson = null
+                        initialQuickType = null
+                        showAddDialog = true
                     },
+                    icon = { Icon(Icons.Rounded.Add, contentDescription = fabLabel) },
+                    text = { Text(fabLabel, fontWeight = FontWeight.Bold) },
                     modifier = Modifier.testTag("add_transaction_fab"),
                     containerColor = primaryBtnColor,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     shape = RoundedCornerShape(18.dp)
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Ekle", modifier = Modifier.size(28.dp))
-                }
+                )
             }
         }
     ) { innerPadding ->
@@ -436,35 +530,6 @@ fun DashboardScreen(
             }
             val cmBalance = cmIncome - cmExpense - cmSaving
 
-            val mSdf = remember { SimpleDateFormat("MMM", Locale("tr", "TR")) }
-            val (recentLabels, recentIncomes, recentExpenses) = remember(uiState.transactions) {
-                val lbls = mutableListOf<String>()
-                val incs = mutableListOf<Double>()
-                val exps = mutableListOf<Double>()
-                for (i in 5 downTo 0) {
-                    val c = Calendar.getInstance().apply { add(Calendar.MONTH, -i) }
-                    val st = c.apply {
-                        set(Calendar.DAY_OF_MONTH, 1)
-                        set(Calendar.HOUR_OF_DAY, 0)
-                        set(Calendar.MINUTE, 0)
-                        set(Calendar.SECOND, 0)
-                        set(Calendar.MILLISECOND, 0)
-                    }.timeInMillis
-                    val en = c.apply {
-                        set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH))
-                        set(Calendar.HOUR_OF_DAY, 23)
-                        set(Calendar.MINUTE, 59)
-                        set(Calendar.SECOND, 59)
-                        set(Calendar.MILLISECOND, 999)
-                    }.timeInMillis
-                    val txs = uiState.transactions.filter { it.timestamp in st..en }
-                    lbls.add(mSdf.format(Date(st)))
-                    incs.add(txs.filter { it.type == TransactionType.INCOME }.sumOf { it.amount })
-                    exps.add(txs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount })
-                }
-                Triple(lbls, incs, exps)
-            }
-
             val portfolioSnapshot = remember(
                 uiState.transactions,
                 uiState.besPortfolios,
@@ -497,10 +562,10 @@ fun DashboardScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 600.dp),
-                contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                contentPadding = PaddingValues(top = 4.dp, bottom = 92.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 1. Private Wealth Executive Metallic Hero Card (aligned to exact top Y across all tabs)
+                // 1. Private Wealth Executive Metallic Hero Card
                 item {
                     HomeWealthHeroCard(
                         monthLabel = currentMonthLabel,
@@ -512,55 +577,20 @@ fun DashboardScreen(
                         remainingDaysInMonth = remainingDaysInMonth,
                         isBalanceHidden = isBalanceHidden,
                         onToggleVisibility = { isBalanceHidden = !isBalanceHidden },
-                        onOpenIncomes = { selectedTab = 1 },
-                        onOpenPayments = { selectedTab = 2 },
-                        onOpenSavings = { selectedTab = 3 },
+                        onOpenIncomes = {
+                            movementsSubTab = 1
+                            selectedTab = 1
+                        },
+                        onOpenPayments = {
+                            movementsSubTab = 0
+                            selectedTab = 1
+                        },
+                        onOpenSavings = { selectedTab = 2 },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                 }
 
-                // 2. High-Contrast Customizable Live Market Terminal Strip
-                item {
-                    val activeMarketAlerts = marketPriceAlarms.count { it.isEnabled } + if (marketScheduleConfig.enabled) 1 else 0
-                    HomeLiveTickerStrip(
-                        goldPrices = goldPrices,
-                        bankRates = bankRates,
-                        ziraatRates = ziraatRates,
-                        selectedTickerKeys = homeTickerAssetKeys,
-                        isFetching = isFetchingGold || isFetchingBank || isFetchingZiraat,
-                        activeAlertsCount = activeMarketAlerts,
-                        onOpenMarketSheet = { showMarketSheet = true },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                }
-
-                // 3. High-Contrast Color-Coded Quick Entry Action Dock
-                item {
-                    HomeQuickCommandRow(
-                        onAddIncome = {
-                            editingTransactionId = null
-                            editingTransactionFallback = null
-                            initialQuickType = TransactionType.INCOME
-                            showAddDialog = true
-                        },
-                        onAddExpense = {
-                            editingTransactionId = null
-                            editingTransactionFallback = null
-                            initialQuickType = TransactionType.EXPENSE
-                            showAddDialog = true
-                        },
-                        onAddSaving = {
-                            editingTransactionId = null
-                            editingTransactionFallback = null
-                            initialQuickType = TransactionType.SAVING
-                            showAddDialog = true
-                        },
-                        onOpenAnalytics = { selectedTab = 5 },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                }
-
-                // 3B. Missing Expected Monthly Payments Alert with 1-Tap Quick Entry
+                // 2. Missing Expected Monthly Payments Alert with 1-Tap Quick Entry
                 val missingMonthlyNow = com.example.data.MonthlyPaymentEvaluator.getMissingDueNow(
                     rules = monthlyPaymentRules,
                     transactions = uiState.transactions
@@ -569,7 +599,10 @@ fun DashboardScreen(
                     item(key = "home_missing_monthly_banner") {
                         HomeMissingPaymentsBanner(
                             missingItems = missingMonthlyNow,
-                            onOpenPayments = { selectedTab = 2 },
+                            onOpenPayments = {
+                                movementsSubTab = 0
+                                selectedTab = 1
+                            },
                             onQuickEnterFirst = { item ->
                                 editingTransactionId = null
                                 editingTransactionFallback = null
@@ -584,14 +617,17 @@ fun DashboardScreen(
                     }
                 }
 
-                // 4. Action-Priority Bills Panel with Calendar Badges & 1-Tap Pay
+                // 3. Action-Priority Bills Panel with Calendar Badges & 1-Tap Pay
                 item {
                     HomeActionBillsCard(
                         upcomingBills = upcoming,
                         todayStartMillis = todayStart,
                         isBalanceHidden = isBalanceHidden,
                         onTogglePaid = { tx, isPaid -> viewModel.toggleTransactionPaid(tx, isPaid) },
-                        onOpenAllPayments = { selectedTab = 2 },
+                        onOpenAllPayments = {
+                            movementsSubTab = 0
+                            selectedTab = 1
+                        },
                         onEditBill = { tx ->
                             editingTransactionId = tx.id
                             editingTransactionFallback = tx
@@ -607,6 +643,21 @@ fun DashboardScreen(
                     )
                 }
 
+                // 4. High-Contrast Customizable Live Market Terminal Strip
+                item {
+                    val activeMarketAlerts = marketPriceAlarms.count { it.isEnabled } + if (marketScheduleConfig.enabled) 1 else 0
+                    HomeLiveTickerStrip(
+                        goldPrices = goldPrices,
+                        bankRates = bankRates,
+                        ziraatRates = ziraatRates,
+                        selectedTickerKeys = homeTickerAssetKeys,
+                        isFetching = isFetchingGold || isFetchingBank || isFetchingZiraat,
+                        activeAlertsCount = activeMarketAlerts,
+                        onOpenMarketSheet = { showMarketSheet = true },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                }
+
                 // 5. Equal-Height Bento Wealth Row: Savings Discipline & Live Portfolio
                 item {
                     HomeFamilyHealthRow(
@@ -616,29 +667,21 @@ fun DashboardScreen(
                         portfolioCost = portfolioCost,
                         besTotal = besTotal,
                         isBalanceHidden = isBalanceHidden,
-                        onOpenSavings = { selectedTab = 3 },
+                        onOpenSavings = { selectedTab = 2 },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                 }
 
-                // 6. Interactive 6-Month Cashflow Chart with 3-Column KPI Strip
-                item {
-                    HomeInteractiveCashflowChart(
-                        labels = recentLabels,
-                        incomes = recentIncomes,
-                        expenses = recentExpenses,
-                        isBalanceHidden = isBalanceHidden,
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                }
-
-                // 7. Compact Recent Transactions Ledger with Tap-to-Edit
+                // 6. Compact Recent Transactions Ledger with Tap-to-Edit
                 if (recentActivity.isNotEmpty()) {
                     item {
                         HomeRecentLedgerCard(
                             transactions = recentActivity,
                             isBalanceHidden = isBalanceHidden,
-                            onOpenHistory = { selectedTab = 4 },
+                            onOpenHistory = {
+                                movementsSubTab = 2
+                                selectedTab = 1
+                            },
                             onEditTransaction = { tx ->
                                 editingTransactionId = tx.id
                                 editingTransactionFallback = tx
@@ -689,45 +732,14 @@ fun DashboardScreen(
             }
         } else if (selectedTab == 1) {
             Box(
-                 modifier = Modifier
+                modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                IncomesScreen(
-                    transactions = uiState.transactions,
-                    onAddIncome = {
-                        editingTransactionId = null
-                        editingTransactionFallback = null
-                        initialQuickType = TransactionType.INCOME
-                        showAddDialog = true
-                    },
-                    onEditIncome = { tx ->
-                        editingTransactionId = tx.id
-                        editingTransactionFallback = tx
-                        showAddDialog = true
-                    },
-                    onDeleteIncome = { tx ->
-                        viewModel.deleteTransaction(tx.id)
-                    },
-                    onRepeatIncome = { tx ->
-                        val repeated = tx.copy(
-                            id = 0,
-                            timestamp = System.currentTimeMillis(),
-                            isPaid = true,
-                            installments = 1
-                        )
-                        viewModel.addTransactionWithInstallments(repeated, repeatUntilYearEnd = false)
-                        Toast.makeText(context, "\"${tx.title}\" bugüne tekrarlandı", Toast.LENGTH_SHORT).show()
-                    }
-                )
-            }
-        } else if (selectedTab == 2) {
-            Box(
-                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                PaymentsScreen(
+                MovementsScreen(
+                    selectedSubTab = movementsSubTab,
+                    onSelectSubTab = { movementsSubTab = it },
+                    isDark = isDark,
                     transactions = uiState.transactions,
                     onTogglePaid = { tx, isPaid -> viewModel.toggleTransactionPaid(tx, isPaid) },
                     onAddExpense = {
@@ -747,9 +759,7 @@ fun DashboardScreen(
                         initialQuickPerson = null
                         showAddDialog = true
                     },
-                    onDeleteExpense = { tx ->
-                        viewModel.deleteTransaction(tx.id)
-                    },
+                    onDeleteExpense = { tx -> viewModel.deleteTransaction(tx.id) },
                     monthlyRules = monthlyPaymentRules,
                     expenseCategories = expenseCategories,
                     persons = persons,
@@ -769,12 +779,8 @@ fun DashboardScreen(
                     onToggleMonthlyRule = { cat, enabled, amt, person ->
                         viewModel.toggleMonthlyPaymentRule(cat, enabled, amt, person)
                     },
-                    onSaveMonthlyRule = { rule ->
-                        viewModel.saveMonthlyPaymentRule(rule)
-                    },
-                    onDeleteMonthlyRule = { ruleId ->
-                        viewModel.deleteMonthlyPaymentRule(ruleId)
-                    },
+                    onSaveMonthlyRule = { rule -> viewModel.saveMonthlyPaymentRule(rule) },
+                    onDeleteMonthlyRule = { ruleId -> viewModel.deleteMonthlyPaymentRule(ruleId) },
                     onSkipMonthlyForMonth = { cat, skip ->
                         viewModel.skipMonthlyPaymentForCurrentMonth(cat, skip)
                         if (skip) {
@@ -783,12 +789,50 @@ fun DashboardScreen(
                     },
                     onSendTestMissingNotif = { cb ->
                         viewModel.sendTestMissingPaymentNotification(cb)
+                    },
+                    onAddIncome = {
+                        editingTransactionId = null
+                        editingTransactionFallback = null
+                        initialQuickType = TransactionType.INCOME
+                        showAddDialog = true
+                    },
+                    onEditIncome = { tx ->
+                        editingTransactionId = tx.id
+                        editingTransactionFallback = tx
+                        showAddDialog = true
+                    },
+                    onDeleteIncome = { tx -> viewModel.deleteTransaction(tx.id) },
+                    onRepeatIncome = { tx ->
+                        val repeated = tx.copy(
+                            id = 0,
+                            timestamp = System.currentTimeMillis(),
+                            isPaid = true,
+                            installments = 1
+                        )
+                        viewModel.addTransactionWithInstallments(repeated, repeatUntilYearEnd = false)
+                        Toast.makeText(context, "\"${tx.title}\" bugüne tekrarlandı", Toast.LENGTH_SHORT).show()
+                    },
+                    onEditHistoryTx = { tx ->
+                        editingTransactionId = tx.id
+                        editingTransactionFallback = tx
+                        showAddDialog = true
+                    },
+                    onDeleteHistoryTx = { tx -> viewModel.deleteTransaction(tx.id) },
+                    onRepeatHistoryTx = { tx ->
+                        val repeated = tx.copy(
+                            id = 0,
+                            timestamp = System.currentTimeMillis(),
+                            isPaid = tx.type != TransactionType.EXPENSE,
+                            installments = 1
+                        )
+                        viewModel.addTransactionWithInstallments(repeated, repeatUntilYearEnd = false)
+                        Toast.makeText(context, "\"${tx.title}\" bugüne tekrarlandı", Toast.LENGTH_SHORT).show()
                     }
                 )
             }
-        } else if (selectedTab == 3) {
+        } else if (selectedTab == 2) {
             Box(
-                 modifier = Modifier
+                modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
@@ -814,41 +858,9 @@ fun DashboardScreen(
                     onDeleteBes = { viewModel.deleteBesPortfolio(it) }
                 )
             }
-        } else if (selectedTab == 4) {
+        } else if (selectedTab == 3) {
             Box(
-                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                HistoryScreen(
-                    isDark = isDark,
-                    transactions = uiState.transactions,
-                    onEdit = { tx ->
-                        editingTransactionId = tx.id
-                        editingTransactionFallback = tx
-                        showAddDialog = true
-                    },
-                    onDelete = { tx ->
-                        viewModel.deleteTransaction(tx.id)
-                    },
-                    onTogglePaid = { tx, isPaid ->
-                        viewModel.toggleTransactionPaid(tx, isPaid)
-                    },
-                    onRepeat = { tx ->
-                        val repeated = tx.copy(
-                            id = 0,
-                            timestamp = System.currentTimeMillis(),
-                            isPaid = tx.type != TransactionType.EXPENSE,
-                            installments = 1
-                        )
-                        viewModel.addTransactionWithInstallments(repeated, repeatUntilYearEnd = false)
-                        Toast.makeText(context, "\"${tx.title}\" bugüne tekrarlandı", Toast.LENGTH_SHORT).show()
-                    }
-                )
-            }
-        } else if (selectedTab == 5) {
-            Box(
-                 modifier = Modifier
+                modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
@@ -861,25 +873,25 @@ fun DashboardScreen(
                     besPortfolios = uiState.besPortfolios
                 )
             }
-        } else if (selectedTab == 6) {
+        } else if (selectedTab == 4) {
             Box(
-                 modifier = Modifier
+                modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
                 SettingsScreen(viewModel)
             }
-        } else if (selectedTab == 7) {
+        } else if (selectedTab == 5) {
             Box(
-                 modifier = Modifier
+                modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
                 SavingsCalculatorScreen()
             }
-        } else if (selectedTab == 8) {
+        } else if (selectedTab == 6) {
             Box(
-                 modifier = Modifier
+                modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
@@ -943,15 +955,18 @@ fun DashboardScreen(
                 AppUpdater.shareLatestAppLink(context)
             },
             onOpenSavingsCalculator = {
-                selectedTab = 7
+                if (selectedTab <= 3) previousMainTab = selectedTab
+                selectedTab = 5
                 showProfileMenu = false
             },
             onOpenMortgageCalculator = {
-                selectedTab = 8
+                if (selectedTab <= 3) previousMainTab = selectedTab
+                selectedTab = 6
                 showProfileMenu = false
             },
             onOpenSettings = {
-                selectedTab = 6
+                if (selectedTab <= 3) previousMainTab = selectedTab
+                selectedTab = 4
                 showProfileMenu = false
             },
             onAuthAction = {
@@ -979,9 +994,12 @@ fun DashboardScreen(
 
     if (showAddDialog) {
         val fixedType = when (selectedTab) {
-            1 -> TransactionType.INCOME
-            2 -> TransactionType.EXPENSE
-            3 -> TransactionType.SAVING
+            1 -> when (movementsSubTab) {
+                0 -> TransactionType.EXPENSE
+                1 -> TransactionType.INCOME
+                else -> initialQuickType
+            }
+            2 -> TransactionType.SAVING
             else -> initialQuickType
         }
         
