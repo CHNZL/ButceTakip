@@ -180,6 +180,14 @@ class PreferenceManager(context: Context) {
         get() = CategoryBudgetEvaluator.limitsFromJsonString(prefs.getString("category_budget_limits", null))
         set(value) = prefs.edit().putString("category_budget_limits", CategoryBudgetEvaluator.limitsToJsonString(value)).apply()
 
+    var widgetMarketSummary: String
+        get() = prefs.getString("widget_market_summary", "") ?: ""
+        set(value) = prefs.edit().putString("widget_market_summary", value).apply()
+
+    var widgetMarketUpdatedAt: String
+        get() = prefs.getString("widget_market_updated_at", "") ?: ""
+        set(value) = prefs.edit().putString("widget_market_updated_at", value).apply()
+
     fun resetHomeTickerAssetKeys() {
         prefs.edit().remove("home_ticker_asset_keys").apply()
     }

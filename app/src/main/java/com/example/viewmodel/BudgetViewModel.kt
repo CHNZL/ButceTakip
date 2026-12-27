@@ -410,6 +410,7 @@ class BudgetViewModel(
                     _bankRates.value = rates
                     val sdf = java.text.SimpleDateFormat("HH:mm", java.util.Locale.forLanguageTag("tr-TR"))
                     _lastBankRateUpdate.value = sdf.format(java.util.Date())
+                    refreshWidgetMarketCacheAndUpdate()
                     evaluateLiveAlarmsInBackground()
                 }
             } catch (e: Exception) {
@@ -481,6 +482,7 @@ class BudgetViewModel(
                 _ziraatRates.value = rates
                 val sdf = java.text.SimpleDateFormat("HH:mm", java.util.Locale("tr"))
                 _lastZiraatRateUpdate.value = sdf.format(java.util.Date())
+                refreshWidgetMarketCacheAndUpdate()
                 evaluateLiveAlarmsInBackground()
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -538,12 +540,27 @@ class BudgetViewModel(
                 // REMOVED updateXauInBankRates(r24.buy, r24.sell) so that Sivas local market prices matching 24 AYAR never overwrite the live bank XAU rate.
                 val sdf = java.text.SimpleDateFormat("HH:mm", java.util.Locale("tr"))
                 _lastGoldUpdate.value = sdf.format(java.util.Date())
+                refreshWidgetMarketCacheAndUpdate()
                 evaluateLiveAlarmsInBackground()
             } catch (e: Exception) {
                 e.printStackTrace()
             } finally {
                 _isFetchingGold.value = false
             }
+        }
+    }
+
+    private fun refreshWidgetMarketCacheAndUpdate() {
+        val summary = com.example.widget.BudgetWidgetProvider.buildMarketSummaryLine(
+            goldPrices = _goldPrices.value,
+            yapiKrediRates = _bankRates.value,
+            ziraatRates = _ziraatRates.value
+        )
+        if (summary.isNotBlank()) {
+            preferenceManager.widgetMarketSummary = summary
+            preferenceManager.widgetMarketUpdatedAt =
+                java.text.SimpleDateFormat("HH:mm", java.util.Locale.forLanguageTag("tr-TR")).format(java.util.Date())
+            com.example.widget.BudgetWidgetProvider.requestUpdate(getApplication())
         }
     }
 
@@ -609,6 +626,7 @@ class BudgetViewModel(
         viewModelScope.launch {
             action()
             kotlinx.coroutines.delay(150) // wait for DB changes to propagate to Flows
+            com.example.widget.BudgetWidgetProvider.requestUpdate(getApplication())
             backupToCloudSilently()
         }
     }

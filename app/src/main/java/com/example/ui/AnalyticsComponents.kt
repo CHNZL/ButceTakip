@@ -84,9 +84,10 @@ fun AnalyticsSegmentedTopBar(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             val tabs = listOf(
-                Triple(0, "Genel Bakış", Icons.Rounded.PieChart),
+                Triple(0, "Genel", Icons.Rounded.PieChart),
                 Triple(1, "Kişi", Icons.Rounded.Groups),
-                Triple(2, "Aylık Kıyas", Icons.AutoMirrored.Rounded.TrendingUp)
+                Triple(2, "Kıyas", Icons.AutoMirrored.Rounded.TrendingUp),
+                Triple(3, "Gelecek", Icons.Rounded.CalendarMonth)
             )
             tabs.forEach { (index, title, icon) ->
                 val isSelected = selectedTab == index
@@ -107,7 +108,7 @@ fun AnalyticsSegmentedTopBar(
                         .testTag("analytics_tab_$index")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
@@ -115,14 +116,15 @@ fun AnalyticsSegmentedTopBar(
                             imageVector = icon,
                             contentDescription = null,
                             tint = contentColor,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(14.dp)
                         )
-                        Spacer(modifier = Modifier.width(5.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
                         Text(
                             text = title,
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis,
                             color = contentColor
                         )

@@ -61,6 +61,7 @@ import com.example.viewmodel.AuthViewModel
 fun DashboardScreen(
     viewModel: BudgetViewModel,
     authViewModel: AuthViewModel? = null,
+    externalOpenAddTrigger: Int = 0,
     onSignOut: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -106,6 +107,20 @@ fun DashboardScreen(
     var movementsSubTab by rememberSaveable { mutableIntStateOf(0) }
     var previousMainTab by rememberSaveable { mutableIntStateOf(0) }
     var showProfileMenu by remember { mutableStateOf(false) }
+    var lastConsumedWidgetAddTrigger by rememberSaveable { mutableIntStateOf(0) }
+
+    LaunchedEffect(externalOpenAddTrigger) {
+        if (externalOpenAddTrigger > lastConsumedWidgetAddTrigger) {
+            lastConsumedWidgetAddTrigger = externalOpenAddTrigger
+            editingTransactionId = null
+            editingTransactionFallback = null
+            initialSavingCategory = null
+            initialQuickAmount = null
+            initialQuickPerson = null
+            initialQuickType = TransactionType.EXPENSE
+            showAddDialog = true
+        }
+    }
 
     BackHandler(enabled = selectedTab != 0) {
         selectedTab = if (selectedTab in listOf(4, 5, 6)) previousMainTab.coerceIn(0, 3) else 0
@@ -894,7 +909,8 @@ fun DashboardScreen(
                     categoryBudgetLimits = categoryBudgetLimits,
                     onSaveBudgetLimit = { cat, limit ->
                         viewModel.setCategoryBudgetLimit(cat, limit)
-                    }
+                    },
+                    monthlyPaymentRules = monthlyPaymentRules
                 )
             }
         } else if (selectedTab == 4) {

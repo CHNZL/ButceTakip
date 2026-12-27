@@ -50,11 +50,25 @@ import com.example.updater.UpdateInfo
 class MainActivity : ComponentActivity() {
     private val authViewModel: AuthViewModel by viewModels()
     private val checkUpdateTrigger = kotlinx.coroutines.flow.MutableStateFlow(0)
+    private val openAddFromWidgetTrigger = kotlinx.coroutines.flow.MutableStateFlow(0)
 
     override fun onResume() {
         super.onResume()
         AppUpdater(this).resumePendingInstallIfPermitted()
         checkUpdateTrigger.value += 1
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleWidgetIntent(intent)
+    }
+
+    private fun handleWidgetIntent(intent: android.content.Intent?) {
+        if (intent?.getBooleanExtra(com.example.widget.BudgetWidgetProvider.EXTRA_OPEN_ADD_TRANSACTION, false) == true) {
+            intent.removeExtra(com.example.widget.BudgetWidgetProvider.EXTRA_OPEN_ADD_TRANSACTION)
+            openAddFromWidgetTrigger.value += 1
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,11 +94,13 @@ class MainActivity : ComponentActivity() {
         val appUpdater = AppUpdater(this)
 
         val startDest = if (prefManager.userId.isNotBlank()) "dashboard" else "login"
+        handleWidgetIntent(intent)
 
         setContent {
             val isDarkTheme by viewModel.darkThemeEnabled.collectAsState()
             var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
             val trigger by checkUpdateTrigger.collectAsState()
+            val widgetOpenAddTrigger by openAddFromWidgetTrigger.collectAsState()
 
             val notificationPermissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestPermission()
@@ -151,6 +167,7 @@ class MainActivity : ComponentActivity() {
                         DashboardScreen(
                             viewModel = viewModel,
                             authViewModel = authViewModel,
+                            externalOpenAddTrigger = widgetOpenAddTrigger,
                             onSignOut = {
                                 viewModel.logout()
                                 authViewModel.signOut()

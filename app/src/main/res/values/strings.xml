@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">Bütçe Takip</string>
+    <string name="widget_name">Bütçe Özeti &amp; Piyasa</string>
+    <string name="widget_description">Bu ay kalan bütçenizi, sıradaki ödemenizi, güncel altın/döviz özetini ve hızlı işlem ekleme butonunu gösterir.</string>
+    <string name="widget_add_btn">+ Ekle</string>
+    <string name="widget_refresh_desc">Widget verilerini yenile</string>
 </resources>

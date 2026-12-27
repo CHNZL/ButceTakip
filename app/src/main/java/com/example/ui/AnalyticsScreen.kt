@@ -24,6 +24,7 @@ import com.example.data.BankRate
 import com.example.data.BesPortfolio
 import com.example.data.CategoryBudgetEvaluator
 import com.example.data.GoldPrice
+import com.example.data.MonthlyExpectedPaymentRule
 import com.example.data.PreferenceManager
 import com.example.data.Transaction
 import com.example.data.TransactionType
@@ -50,10 +51,11 @@ fun AnalyticsScreen(
     besPortfolios: List<BesPortfolio> = emptyList(),
     expenseCategories: List<AppCategory> = emptyList(),
     categoryBudgetLimits: Map<String, Double> = emptyMap(),
-    onSaveBudgetLimit: (String, Double?) -> Unit = { _, _ -> }
+    onSaveBudgetLimit: (String, Double?) -> Unit = { _, _ -> },
+    monthlyPaymentRules: List<MonthlyExpectedPaymentRule> = emptyList()
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    var selectedTab by remember { mutableIntStateOf(0) } // 0: Genel Bakış, 1: Kişi, 2: Aylık Kıyas
+    var selectedTab by remember { mutableIntStateOf(0) } // 0: Genel, 1: Kişi, 2: Kıyas, 3: Gelecek
 
     val currentMonthEnd = remember {
         Calendar.getInstance().apply {
@@ -103,9 +105,13 @@ fun AnalyticsScreen(
                 1 -> PersonAnalysisScreen(
                     transactions = validTransactions
                 )
-                else -> TrendAnalysisScreen(
+                2 -> TrendAnalysisScreen(
                     transactions = validTransactions,
                     isDark = isDark
+                )
+                else -> FutureProjectionScreen(
+                    transactions = transactions,
+                    monthlyPaymentRules = monthlyPaymentRules
                 )
             }
         }
