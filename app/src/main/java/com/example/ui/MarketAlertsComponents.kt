@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import com.example.data.BankRate
 import com.example.data.GoldPrice
@@ -708,7 +709,8 @@ fun MarketPriceAlarmDialog(
     var errorText by remember { mutableStateOf("") }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { /* İstem dışı kapanmayı engelle */ },
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
         title = {
             Text(
                 text = if (existingAlarm == null) "Fiyat Limit Alarmı Kur" else "Alarmı Düzenle",

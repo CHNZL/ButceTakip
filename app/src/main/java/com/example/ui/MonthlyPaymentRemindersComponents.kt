@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.AppCategory
 import com.example.data.MonthlyExpectedPaymentRule
 import com.example.data.MonthlyPaymentEvaluator
@@ -913,7 +914,8 @@ private fun MonthlyRuleConfigDialog(
     val quickDays = listOf(1, 5, 10, 15, 20, 25)
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { /* İstem dışı kapanmayı engelle */ },
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
         shape = RoundedCornerShape(24.dp),
         title = {
             Text(

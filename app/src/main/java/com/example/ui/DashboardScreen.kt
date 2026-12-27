@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,14 +88,20 @@ fun DashboardScreen(
     val homeTickerAssetKeys by viewModel.homeTickerAssetKeys.collectAsStateWithLifecycle()
     val isHomeTickerCustomized by viewModel.isHomeTickerCustomized.collectAsStateWithLifecycle()
 
-    var showAddDialog by remember { mutableStateOf(false) }
-    var initialSavingCategory by remember { mutableStateOf<String?>(null) }
-    var initialQuickType by remember { mutableStateOf<TransactionType?>(null) }
-    var initialQuickAmount by remember { mutableStateOf<Double?>(null) }
-    var initialQuickPerson by remember { mutableStateOf<String?>(null) }
-    var editingTransaction by remember { mutableStateOf<Transaction?>(null) }
-    var showAddGoalDialog by remember { mutableStateOf(false) }
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var initialSavingCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    var initialQuickType by rememberSaveable { mutableStateOf<TransactionType?>(null) }
+    var initialQuickAmount by rememberSaveable { mutableStateOf<Double?>(null) }
+    var initialQuickPerson by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingTransactionId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var editingTransactionFallback by remember { mutableStateOf<Transaction?>(null) }
+    val editingTransaction = remember(editingTransactionId, uiState.transactions, editingTransactionFallback) {
+        editingTransactionId?.let { id ->
+            uiState.transactions.firstOrNull { it.id == id } ?: editingTransactionFallback?.takeIf { it.id == id }
+        }
+    }
+    var showAddGoalDialog by rememberSaveable { mutableStateOf(false) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showProfileMenu by remember { mutableStateOf(false) }
 
     BackHandler(enabled = selectedTab != 0) {
@@ -317,7 +324,8 @@ fun DashboardScreen(
             if (selectedTab != 4 && selectedTab != 5 && selectedTab != 6) {
                 FloatingActionButton(
                     onClick = { 
-                        editingTransaction = null
+                        editingTransactionId = null
+                        editingTransactionFallback = null
                         showAddDialog = true 
                     },
                     modifier = Modifier.testTag("add_transaction_fab"),
@@ -530,17 +538,20 @@ fun DashboardScreen(
                 item {
                     HomeQuickCommandRow(
                         onAddIncome = {
-                            editingTransaction = null
+                            editingTransactionId = null
+                            editingTransactionFallback = null
                             initialQuickType = TransactionType.INCOME
                             showAddDialog = true
                         },
                         onAddExpense = {
-                            editingTransaction = null
+                            editingTransactionId = null
+                            editingTransactionFallback = null
                             initialQuickType = TransactionType.EXPENSE
                             showAddDialog = true
                         },
                         onAddSaving = {
-                            editingTransaction = null
+                            editingTransactionId = null
+                            editingTransactionFallback = null
                             initialQuickType = TransactionType.SAVING
                             showAddDialog = true
                         },
@@ -560,7 +571,8 @@ fun DashboardScreen(
                             missingItems = missingMonthlyNow,
                             onOpenPayments = { selectedTab = 2 },
                             onQuickEnterFirst = { item ->
-                                editingTransaction = null
+                                editingTransactionId = null
+                                editingTransactionFallback = null
                                 initialQuickType = TransactionType.EXPENSE
                                 initialSavingCategory = item.categoryName
                                 initialQuickAmount = item.suggestedAmount
@@ -581,11 +593,13 @@ fun DashboardScreen(
                         onTogglePaid = { tx, isPaid -> viewModel.toggleTransactionPaid(tx, isPaid) },
                         onOpenAllPayments = { selectedTab = 2 },
                         onEditBill = { tx ->
-                            editingTransaction = tx
+                            editingTransactionId = tx.id
+                            editingTransactionFallback = tx
                             showAddDialog = true
                         },
                         onAddExpense = {
-                            editingTransaction = null
+                            editingTransactionId = null
+                            editingTransactionFallback = null
                             initialQuickType = TransactionType.EXPENSE
                             showAddDialog = true
                         },
@@ -626,7 +640,8 @@ fun DashboardScreen(
                             isBalanceHidden = isBalanceHidden,
                             onOpenHistory = { selectedTab = 4 },
                             onEditTransaction = { tx ->
-                                editingTransaction = tx
+                                editingTransactionId = tx.id
+                                editingTransactionFallback = tx
                                 showAddDialog = true
                             },
                             modifier = Modifier.padding(horizontal = 12.dp)
@@ -681,12 +696,14 @@ fun DashboardScreen(
                 IncomesScreen(
                     transactions = uiState.transactions,
                     onAddIncome = {
-                        editingTransaction = null
+                        editingTransactionId = null
+                        editingTransactionFallback = null
                         initialQuickType = TransactionType.INCOME
                         showAddDialog = true
                     },
                     onEditIncome = { tx ->
-                        editingTransaction = tx
+                        editingTransactionId = tx.id
+                        editingTransactionFallback = tx
                         showAddDialog = true
                     },
                     onDeleteIncome = { tx ->
@@ -714,7 +731,8 @@ fun DashboardScreen(
                     transactions = uiState.transactions,
                     onTogglePaid = { tx, isPaid -> viewModel.toggleTransactionPaid(tx, isPaid) },
                     onAddExpense = {
-                        editingTransaction = null
+                        editingTransactionId = null
+                        editingTransactionFallback = null
                         initialSavingCategory = null
                         initialQuickAmount = null
                         initialQuickPerson = null
@@ -722,7 +740,8 @@ fun DashboardScreen(
                         showAddDialog = true
                     },
                     onEditExpense = { tx ->
-                        editingTransaction = tx
+                        editingTransactionId = tx.id
+                        editingTransactionFallback = tx
                         initialSavingCategory = null
                         initialQuickAmount = null
                         initialQuickPerson = null
@@ -736,7 +755,8 @@ fun DashboardScreen(
                     persons = persons,
                     remindMissingEnabled = remindMissingMonthlyPayments,
                     onQuickEnterMissing = { item ->
-                        editingTransaction = null
+                        editingTransactionId = null
+                        editingTransactionFallback = null
                         initialQuickType = TransactionType.EXPENSE
                         initialSavingCategory = item.categoryName
                         initialQuickAmount = item.suggestedAmount
@@ -777,6 +797,8 @@ fun DashboardScreen(
                     goldPrices = goldPrices,
                     bankRates = bankRates,
                     onAddSaving = { cat ->
+                        editingTransactionId = null
+                        editingTransactionFallback = null
                         initialSavingCategory = cat
                         showAddDialog = true
                     },
@@ -802,7 +824,8 @@ fun DashboardScreen(
                     isDark = isDark,
                     transactions = uiState.transactions,
                     onEdit = { tx ->
-                        editingTransaction = tx
+                        editingTransactionId = tx.id
+                        editingTransactionFallback = tx
                         showAddDialog = true
                     },
                     onDelete = { tx ->
@@ -971,7 +994,8 @@ fun DashboardScreen(
                 initialQuickType = null
                 initialQuickAmount = null
                 initialQuickPerson = null
-                editingTransaction = null
+                editingTransactionId = null
+                editingTransactionFallback = null
             },
             onSave = { id, amount, title, type, category, person, timestamp, q, up, inst, isPaid, repeatUntilYearEnd ->
                 val newTx = Transaction(
@@ -993,7 +1017,8 @@ fun DashboardScreen(
                 initialQuickType = null
                 initialQuickAmount = null
                 initialQuickPerson = null
-                editingTransaction = null
+                editingTransactionId = null
+                editingTransactionFallback = null
             }
         )
     }

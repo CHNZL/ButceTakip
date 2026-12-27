@@ -13,6 +13,7 @@ import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.BankRate
 import com.example.data.BesPortfolio
 import com.example.data.GoldPrice
@@ -133,10 +135,13 @@ fun SavingsScreen(
     var selectedBucketFilter by remember { mutableStateOf("Tümü") }
     var sortOption by remember { mutableStateOf(SavingSortOption.VALUE_DESC) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var editingCategoryPrice by remember { mutableStateOf<String?>(null) }
-    var newPriceText by remember { mutableStateOf("") }
-    var showBesDialog by remember { mutableStateOf(false) }
-    var editingBes by remember { mutableStateOf<BesPortfolio?>(null) }
+    var editingCategoryPrice by rememberSaveable { mutableStateOf<String?>(null) }
+    var newPriceText by rememberSaveable { mutableStateOf("") }
+    var showBesDialog by rememberSaveable { mutableStateOf(false) }
+    var editingBesId by rememberSaveable { mutableStateOf<Int?>(null) }
+    val editingBes = remember(editingBesId, besPortfolios) {
+        editingBesId?.let { id -> besPortfolios.find { it.id == id } }
+    }
     var pendingDeleteBes by remember { mutableStateOf<BesPortfolio?>(null) }
     var selectedCategoryForDetails by remember { mutableStateOf<String?>(null) }
 
@@ -350,7 +355,7 @@ fun SavingsScreen(
                     Surface(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            editingBes = null
+                            editingBesId = null
                             showBesDialog = true
                         },
                         shape = RoundedCornerShape(13.dp),
@@ -577,11 +582,11 @@ fun SavingsScreen(
                         currencyFormat = currencyFormat,
                         isHidden = isPortfolioHidden,
                         onAddBes = {
-                            editingBes = null
+                            editingBesId = null
                             showBesDialog = true
                         },
                         onEditBes = { bes ->
-                            editingBes = bes
+                            editingBesId = bes.id
                             showBesDialog = true
                         },
                         onDeleteBes = { bes -> pendingDeleteBes = bes }
@@ -654,7 +659,8 @@ fun SavingsScreen(
     if (editingCategoryPrice != null) {
         val catName = editingCategoryPrice!!
         AlertDialog(
-            onDismissRequest = { editingCategoryPrice = null },
+            onDismissRequest = { /* İstem dışı kapanmayı engelle */ },
+            properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
             title = { Text("$catName Birim Fiyatı", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

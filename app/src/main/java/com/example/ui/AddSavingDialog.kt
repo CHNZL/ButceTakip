@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -12,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,9 +43,12 @@ fun AddSavingDialog(
     val mint = if (isDark) CyberNeonMint else Color(0xFF059669)
     val sky = if (isDark) CyberNeonCyan else Color(0xFF0284C7)
 
-    var title by remember { mutableStateOf("") }
-    var target by remember { mutableStateOf("") }
-    var saved by remember { mutableStateOf("") }
+    val coral = if (isDark) CyberNeonCoral else Color(0xFFE11D48)
+
+    var title by rememberSaveable { mutableStateOf("") }
+    var target by rememberSaveable { mutableStateOf("") }
+    var saved by rememberSaveable { mutableStateOf("") }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
 
     val amountVisual = remember { AmountVisualTransformation() }
     val currencyFormat = remember { FormatUtil.getCurrencyFormat().apply { maximumFractionDigits = 0 } }
@@ -54,19 +59,69 @@ fun AddSavingDialog(
     val pct = (progress * 100).toInt()
     val remaining = (targetVal - savedVal).coerceAtLeast(0.0)
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val hasUnsavedChanges = title.isNotBlank() || target.isNotBlank() || saved.isNotBlank()
+    val requestClose: () -> Unit = {
+        if (hasUnsavedChanges) {
+            showDiscardConfirm = true
+        } else {
+            onDismiss()
+        }
+    }
+
+    if (showDiscardConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDiscardConfirm = false },
+            shape = RoundedCornerShape(22.dp),
+            title = { Text("Hedef Girişinden Çıkılsın mı?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    text = "Girdiğiniz birikim hedefi bilgileri henüz kaydedilmedi. Çıkarsanız bilgiler kaybolur.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showDiscardConfirm = false },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Düzenlemeye Dön", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardConfirm = false
+                        onDismiss()
+                    }
+                ) {
+                    Text("Değişiklikleri Sil", color = coral, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
+    }
+
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden }
+    )
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { /* Dış dokunuş / sürükleme ile istemsiz kapanmayı engelle */ },
         sheetState = sheetState,
+        dragHandle = null,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
+        BackHandler {
+            requestClose()
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
+                .padding(top = 18.dp)
         ) {
             Row(
                 modifier = Modifier
@@ -107,7 +162,7 @@ fun AddSavingDialog(
                         )
                     }
                 }
-                IconButton(onClick = onDismiss) {
+                IconButton(onClick = requestClose) {
                     Icon(Icons.Rounded.Close, contentDescription = "Kapat")
                 }
             }
@@ -274,7 +329,7 @@ fun AddSavingDialog(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedButton(
-                    onClick = onDismiss,
+                    onClick = requestClose,
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp),

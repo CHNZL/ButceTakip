@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -109,8 +111,11 @@ fun AddTransactionDialog(
     val sky = if (isDark) CyberNeonCyan else Color(0xFF0284C7)
     val amber = if (isDark) CyberNeonOrange else Color(0xFFD97706)
 
-    var type by remember {
-        mutableStateOf(editingTransaction?.type ?: (fixedType ?: TransactionType.EXPENSE))
+    var typeName by rememberSaveable(editingTransaction?.id, fixedType) {
+        mutableStateOf((editingTransaction?.type ?: (fixedType ?: TransactionType.EXPENSE)).name)
+    }
+    val type = remember(typeName) {
+        runCatching { TransactionType.valueOf(typeName) }.getOrDefault(TransactionType.EXPENSE)
     }
 
     val activeColor = when (type) {
@@ -119,21 +124,32 @@ fun AddTransactionDialog(
         TransactionType.SAVING -> sky
     }
 
-    var amountText by remember {
-        mutableStateOf(
-            (editingTransaction?.amount ?: initialAmount)?.let { formatDoubleForInput(it) } ?: ""
-        )
+    val initialAmountFormatted = remember(editingTransaction?.id, initialAmount) {
+        (editingTransaction?.amount ?: initialAmount)?.let { formatDoubleForInput(it) } ?: ""
     }
-    var quantityText by remember {
-        mutableStateOf(editingTransaction?.quantity?.let { formatDoubleForInput(it) } ?: "")
+    val initialQuantityFormatted = remember(editingTransaction?.id) {
+        editingTransaction?.quantity?.let { formatDoubleForInput(it) } ?: ""
     }
-    var unitPriceText by remember {
-        mutableStateOf(editingTransaction?.unitPrice?.let { formatDoubleForInput(it) } ?: "")
+    val initialUnitPriceFormatted = remember(editingTransaction?.id) {
+        editingTransaction?.unitPrice?.let { formatDoubleForInput(it) } ?: ""
     }
-    var installmentsText by remember {
-        mutableStateOf(editingTransaction?.installments?.takeIf { it > 1 }?.toString() ?: "")
+    val initialInstallmentsFormatted = remember(editingTransaction?.id) {
+        editingTransaction?.installments?.takeIf { it > 1 }?.toString() ?: ""
     }
-    var showCustomInstallment by remember {
+
+    var amountText by rememberSaveable(editingTransaction?.id, initialAmount) {
+        mutableStateOf(initialAmountFormatted)
+    }
+    var quantityText by rememberSaveable(editingTransaction?.id) {
+        mutableStateOf(initialQuantityFormatted)
+    }
+    var unitPriceText by rememberSaveable(editingTransaction?.id) {
+        mutableStateOf(initialUnitPriceFormatted)
+    }
+    var installmentsText by rememberSaveable(editingTransaction?.id) {
+        mutableStateOf(initialInstallmentsFormatted)
+    }
+    var showCustomInstallment by rememberSaveable(editingTransaction?.id) {
         mutableStateOf((editingTransaction?.installments ?: 0).let { it > 1 && it !in listOf(2, 3, 6, 9, 12) })
     }
 
@@ -143,38 +159,58 @@ fun AddTransactionDialog(
         TransactionType.SAVING -> savingCategories
     }
 
-    var category by remember(type, initialCategoryName, editingTransaction, categories) {
-        mutableStateOf<AppCategory?>(
-            editingTransaction?.let { tx -> categories.firstOrNull { it.name == tx.category } }
+    var selectedCategoryName by rememberSaveable(editingTransaction?.id, initialCategoryName, typeName) {
+        mutableStateOf(
+            editingTransaction?.category
                 ?: initialCategoryName?.let { name ->
                     categories.firstOrNull {
                         it.name.equals(name, ignoreCase = true) || it.name.contains(name, ignoreCase = true)
-                    }
+                    }?.name
                 }
-                ?: categories.firstOrNull()
+                ?: categories.firstOrNull()?.name
         )
     }
-
-    var person by remember {
-        mutableStateOf<Person?>(
-            editingTransaction?.let { tx -> persons.firstOrNull { it.name == tx.person } }
-                ?: initialPersonName?.let { pName -> persons.firstOrNull { it.name.equals(pName, ignoreCase = true) } }
-        )
-    }
-
-    var timestamp by remember { mutableLongStateOf(editingTransaction?.timestamp ?: System.currentTimeMillis()) }
-    var showDatePicker by remember { mutableStateOf(false) }
-    var showAllCategories by remember { mutableStateOf(false) }
-
-    var isPaid by remember { mutableStateOf(editingTransaction?.isPaid ?: false) }
-    var repeatUntilYearEnd by remember { mutableStateOf(false) }
-
-    LaunchedEffect(type) {
-        if (editingTransaction == null) {
-            isPaid = false
-            repeatUntilYearEnd = false
+    LaunchedEffect(categories, selectedCategoryName) {
+        if (selectedCategoryName == null && categories.isNotEmpty()) {
+            selectedCategoryName = initialCategoryName?.let { name ->
+                categories.firstOrNull {
+                    it.name.equals(name, ignoreCase = true) || it.name.contains(name, ignoreCase = true)
+                }?.name
+            } ?: categories.firstOrNull()?.name
         }
     }
+    val category = remember(categories, selectedCategoryName) {
+        categories.firstOrNull { it.name == selectedCategoryName } ?: categories.firstOrNull()
+    }
+
+    var selectedPersonName by rememberSaveable(editingTransaction?.id, initialPersonName) {
+        mutableStateOf(
+            editingTransaction?.person
+                ?: initialPersonName?.let { pName ->
+                    persons.firstOrNull { it.name.equals(pName, ignoreCase = true) }?.name
+                }
+        )
+    }
+    val person = remember(persons, selectedPersonName) {
+        selectedPersonName?.let { name -> persons.firstOrNull { it.name == name } }
+    }
+
+    val initialTimestamp = remember(editingTransaction?.id) {
+        editingTransaction?.timestamp ?: System.currentTimeMillis()
+    }
+    var timestamp by rememberSaveable(editingTransaction?.id) {
+        mutableLongStateOf(initialTimestamp)
+    }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showAllCategories by rememberSaveable { mutableStateOf(false) }
+
+    var isPaid by rememberSaveable(editingTransaction?.id) {
+        mutableStateOf(editingTransaction?.isPaid ?: false)
+    }
+    var repeatUntilYearEnd by rememberSaveable(editingTransaction?.id) {
+        mutableStateOf(false)
+    }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
 
     val todayMillis = remember { System.currentTimeMillis() }
     val yesterdayMillis = remember {
@@ -190,6 +226,33 @@ fun AddTransactionDialog(
     val parsedUnitPrice = remember(unitPriceText) { parseFormattedAmount(unitPriceText) }
     val computedSavingTotal = parsedQuantity * parsedUnitPrice
     val parsedInstallments = installmentsText.toIntOrNull()?.takeIf { it > 1 }
+
+    val hasUnsavedChanges = if (editingTransaction != null) {
+        amountText != initialAmountFormatted ||
+            quantityText != initialQuantityFormatted ||
+            unitPriceText != initialUnitPriceFormatted ||
+            installmentsText != initialInstallmentsFormatted ||
+            (category?.name != editingTransaction.category) ||
+            (person?.name != editingTransaction.person) ||
+            !isSameDayMillis(timestamp, editingTransaction.timestamp) ||
+            isPaid != editingTransaction.isPaid
+    } else {
+        amountText.isNotBlank() ||
+            quantityText.isNotBlank() ||
+            unitPriceText.isNotBlank() ||
+            installmentsText.isNotBlank() ||
+            isPaid ||
+            repeatUntilYearEnd ||
+            !isSameDayMillis(timestamp, initialTimestamp)
+    }
+
+    val requestClose: () -> Unit = {
+        if (hasUnsavedChanges) {
+            showDiscardConfirm = true
+        } else {
+            onDismiss()
+        }
+    }
 
     val canSave = category != null && if (type == TransactionType.SAVING) {
         parsedQuantity > 0.0 && parsedUnitPrice > 0.0
@@ -215,19 +278,60 @@ fun AddTransactionDialog(
         }
     }
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    if (showDiscardConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDiscardConfirm = false },
+            shape = RoundedCornerShape(22.dp),
+            title = { Text("İşlemden Çıkılsın mı?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    text = "Girdiğiniz işlem bilgileri henüz kaydedilmedi. Çıkarsanız girdiğiniz bilgiler kaybolur.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showDiscardConfirm = false },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Düzenlemeye Dön", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardConfirm = false
+                        onDismiss()
+                    }
+                ) {
+                    Text("Değişiklikleri Sil", color = coral, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
+    }
+
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden }
+    )
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { /* Dış dokunuş / sürükleme ile istemsiz kapanmayı engelle */ },
         sheetState = sheetState,
+        dragHandle = null,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
+        BackHandler {
+            requestClose()
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
+                .padding(top = 18.dp)
         ) {
             // 1. HEADER
             Row(
@@ -281,7 +385,7 @@ fun AddTransactionDialog(
                 }
 
                 IconButton(
-                    onClick = onDismiss,
+                    onClick = requestClose,
                     modifier = Modifier.testTag("close_add_transaction_sheet")
                 ) {
                     Icon(
@@ -327,9 +431,13 @@ fun AddTransactionDialog(
                                 Surface(
                                     onClick = {
                                         if (type != itemType) {
-                                            type = itemType
-                                            category = null
+                                            typeName = itemType.name
+                                            selectedCategoryName = null
                                             showAllCategories = false
+                                            if (editingTransaction == null) {
+                                                isPaid = false
+                                                repeatUntilYearEnd = false
+                                            }
                                         }
                                     },
                                     shape = RoundedCornerShape(11.dp),
@@ -651,7 +759,7 @@ fun AddTransactionDialog(
                                     accent = activeColor,
                                     borderColor = borderColor,
                                     isDark = isDark,
-                                    onClick = { category = cat }
+                                    onClick = { selectedCategoryName = cat.name }
                                 )
                             }
                         }
@@ -677,7 +785,7 @@ fun AddTransactionDialog(
                                     accent = activeColor,
                                     borderColor = borderColor,
                                     isDark = isDark,
-                                    onClick = { category = cat }
+                                    onClick = { selectedCategoryName = cat.name }
                                 )
                             }
                         }
@@ -780,7 +888,7 @@ fun AddTransactionDialog(
                             item(key = "person_none") {
                                 val selected = person == null
                                 Surface(
-                                    onClick = { person = null },
+                                    onClick = { selectedPersonName = null },
                                     shape = RoundedCornerShape(12.dp),
                                     color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.20f else 0.12f) else MaterialTheme.colorScheme.surface,
                                     border = BorderStroke(
@@ -801,7 +909,7 @@ fun AddTransactionDialog(
                                 val selected = person?.id == p.id
                                 val initial = p.name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
                                 Surface(
-                                    onClick = { person = if (selected) null else p },
+                                    onClick = { selectedPersonName = if (selected) null else p.name },
                                     shape = RoundedCornerShape(12.dp),
                                     color = if (selected) activeColor.copy(alpha = if (isDark) 0.20f else 0.12f) else MaterialTheme.colorScheme.surface,
                                     border = BorderStroke(
@@ -1068,7 +1176,7 @@ fun AddTransactionDialog(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedButton(
-                    onClick = onDismiss,
+                    onClick = requestClose,
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp),

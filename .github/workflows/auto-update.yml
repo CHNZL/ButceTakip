@@ -61,7 +61,7 @@ jobs:
             "versionCode": $VERSION_CODE,
             "versionName": "$VERSION_NAME",
             "downloadUrl": "https://github.com/CHNZL/ButceTakip/releases/download/latest/ButceTakip.apk",
-            "releaseNotes": "AI Studio üzerinden yeni kod gönderildi."
+            "releaseNotes": "İşlem giriş pencerelerinin otomatik ve istemsiz kapanma sorunu çözüldü."
           }
           EOF
 
@@ -74,7 +74,7 @@ jobs:
         with:
           tag_name: "latest"
           name: "Sürekli Güncel Sürüm"
-          body: "Bu sürüm uygulamanın en son kodlarından otomatik olarak derlenmiştir."
+          body: "İşlem giriş pencerelerinin otomatik ve istemsiz kapanma sorunu çözüldü."
           prerelease: false
           files: |
             ButceTakip.apk

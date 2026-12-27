@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,16 +49,26 @@ fun BesDialog(
     val mint = if (isDark) CyberNeonMint else Color(0xFF059669)
     val indigo = if (isDark) CyberNeonPurple else Color(0xFF6366F1)
     val amber = if (isDark) CyberNeonOrange else Color(0xFFD97706)
+    val coral = if (isDark) CyberNeonCoral else Color(0xFFE11D48)
 
-    var holderNameText by remember { mutableStateOf(besPortfolio?.holderName ?: "BES") }
-    var startDate by remember { mutableLongStateOf(besPortfolio?.startDate ?: System.currentTimeMillis()) }
-    var investmentText by remember { mutableStateOf(besPortfolio?.investment?.let { formatDoubleForInput(it) } ?: "") }
-    var investmentReturnText by remember { mutableStateOf(besPortfolio?.investmentReturn?.let { formatDoubleForInput(it) } ?: "") }
-    var stateContributionText by remember { mutableStateOf(besPortfolio?.stateContribution?.let { formatDoubleForInput(it) } ?: "") }
-    var stateContributionReturnText by remember { mutableStateOf(besPortfolio?.stateContributionReturn?.let { formatDoubleForInput(it) } ?: "") }
-    var isRetired by remember { mutableStateOf(besPortfolio?.isRetired ?: false) }
+    val initialHolder = remember(besPortfolio?.id) { besPortfolio?.holderName ?: "BES" }
+    val initialStartDate = remember(besPortfolio?.id) { besPortfolio?.startDate ?: System.currentTimeMillis() }
+    val initialInvText = remember(besPortfolio?.id) { besPortfolio?.investment?.let { formatDoubleForInput(it) } ?: "" }
+    val initialInvRetText = remember(besPortfolio?.id) { besPortfolio?.investmentReturn?.let { formatDoubleForInput(it) } ?: "" }
+    val initialStateContText = remember(besPortfolio?.id) { besPortfolio?.stateContribution?.let { formatDoubleForInput(it) } ?: "" }
+    val initialStateRetText = remember(besPortfolio?.id) { besPortfolio?.stateContributionReturn?.let { formatDoubleForInput(it) } ?: "" }
+    val initialRetired = remember(besPortfolio?.id) { besPortfolio?.isRetired ?: false }
 
-    var showDatePicker by remember { mutableStateOf(false) }
+    var holderNameText by rememberSaveable(besPortfolio?.id) { mutableStateOf(initialHolder) }
+    var startDate by rememberSaveable(besPortfolio?.id) { mutableLongStateOf(initialStartDate) }
+    var investmentText by rememberSaveable(besPortfolio?.id) { mutableStateOf(initialInvText) }
+    var investmentReturnText by rememberSaveable(besPortfolio?.id) { mutableStateOf(initialInvRetText) }
+    var stateContributionText by rememberSaveable(besPortfolio?.id) { mutableStateOf(initialStateContText) }
+    var stateContributionReturnText by rememberSaveable(besPortfolio?.id) { mutableStateOf(initialStateRetText) }
+    var isRetired by rememberSaveable(besPortfolio?.id) { mutableStateOf(initialRetired) }
+
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
     val dateFormat = remember { SimpleDateFormat("dd MMMM yyyy", Locale("tr", "TR")) }
     val currencyFormat = remember { FormatUtil.getCurrencyFormat().apply { maximumFractionDigits = 0 } }
     val amountVisual = remember { AmountVisualTransformation() }
@@ -67,6 +79,22 @@ fun BesDialog(
     val stateRet = remember(stateContributionReturnText) { parseFormattedAmount(stateContributionReturnText) }
     val totalBes = inv + invRet + stateCont + stateRet
     val totalReturn = invRet + stateRet
+
+    val hasUnsavedChanges = holderNameText != initialHolder ||
+        startDate != initialStartDate ||
+        investmentText != initialInvText ||
+        investmentReturnText != initialInvRetText ||
+        stateContributionText != initialStateContText ||
+        stateContributionReturnText != initialStateRetText ||
+        isRetired != initialRetired
+
+    val requestClose: () -> Unit = {
+        if (hasUnsavedChanges) {
+            showDiscardConfirm = true
+        } else {
+            onDismiss()
+        }
+    }
 
     if (showDatePicker) {
         val datePickerState = rememberDatePickerState(initialSelectedDateMillis = startDate)
@@ -86,19 +114,60 @@ fun BesDialog(
         }
     }
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    if (showDiscardConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDiscardConfirm = false },
+            shape = RoundedCornerShape(22.dp),
+            title = { Text("BES Girişinden Çıkılsın mı?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    text = "Girdiğiniz BES bilgileri henüz kaydedilmedi. Çıkarsanız değişiklikler kaybolur.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showDiscardConfirm = false },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Düzenlemeye Dön", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardConfirm = false
+                        onDismiss()
+                    }
+                ) {
+                    Text("Değişiklikleri Sil", color = coral, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
+    }
+
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden }
+    )
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { /* Dış dokunuş / sürükleme ile istemsiz kapanmayı engelle */ },
         sheetState = sheetState,
+        dragHandle = null,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
+        BackHandler {
+            requestClose()
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
+                .padding(top = 18.dp)
         ) {
             // Header
             Row(
@@ -140,7 +209,7 @@ fun BesDialog(
                         )
                     }
                 }
-                IconButton(onClick = onDismiss) {
+                IconButton(onClick = requestClose) {
                     Icon(Icons.Rounded.Close, contentDescription = "Kapat")
                 }
             }
@@ -409,7 +478,7 @@ fun BesDialog(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedButton(
-                    onClick = onDismiss,
+                    onClick = requestClose,
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp),
