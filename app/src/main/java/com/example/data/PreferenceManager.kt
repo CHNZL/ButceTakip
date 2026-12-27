@@ -176,6 +176,10 @@ class PreferenceManager(context: Context) {
         get() = prefs.getBoolean("use_test_update_channel", false)
         set(value) = prefs.edit().putBoolean("use_test_update_channel", value).apply()
 
+    var categoryBudgetLimits: Map<String, Double>
+        get() = CategoryBudgetEvaluator.limitsFromJsonString(prefs.getString("category_budget_limits", null))
+        set(value) = prefs.edit().putString("category_budget_limits", CategoryBudgetEvaluator.limitsToJsonString(value)).apply()
+
     fun resetHomeTickerAssetKeys() {
         prefs.edit().remove("home_ticker_asset_keys").apply()
     }

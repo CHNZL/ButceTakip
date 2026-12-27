@@ -19,8 +19,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.AppCategory
 import com.example.data.BankRate
 import com.example.data.BesPortfolio
+import com.example.data.CategoryBudgetEvaluator
 import com.example.data.GoldPrice
 import com.example.data.PreferenceManager
 import com.example.data.Transaction
@@ -45,7 +47,10 @@ fun AnalyticsScreen(
     bankRates: List<BankRate> = emptyList(),
     preferenceManager: PreferenceManager? = null,
     ziraatRates: List<BankRate> = emptyList(),
-    besPortfolios: List<BesPortfolio> = emptyList()
+    besPortfolios: List<BesPortfolio> = emptyList(),
+    expenseCategories: List<AppCategory> = emptyList(),
+    categoryBudgetLimits: Map<String, Double> = emptyMap(),
+    onSaveBudgetLimit: (String, Double?) -> Unit = { _, _ -> }
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Genel Bakış, 1: Kişi, 2: Aylık Kıyas
@@ -65,21 +70,23 @@ fun AnalyticsScreen(
         transactions.filter { it.timestamp < currentMonthEnd }
     }
 
-    val segmentedSwitcher: @Composable () -> Unit = {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         AnalyticsSegmentedTopBar(
             selectedTab = selectedTab,
-            onSelectTab = { selectedTab = it }
+            onSelectTab = { selectedTab = it },
+            modifier = Modifier
+                .widthIn(max = 600.dp)
+                .padding(horizontal = 12.dp, vertical = 4.dp)
         )
-    }
 
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
-    ) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
                 .widthIn(max = 600.dp)
+                .fillMaxWidth()
         ) {
             when (selectedTab) {
                 0 -> GeneralAnalysisScreen(
@@ -89,16 +96,16 @@ fun AnalyticsScreen(
                     preferenceManager = preferenceManager,
                     ziraatRates = ziraatRates,
                     besPortfolios = besPortfolios,
-                    segmentedSwitcher = segmentedSwitcher
+                    expenseCategories = expenseCategories,
+                    categoryBudgetLimits = categoryBudgetLimits,
+                    onSaveBudgetLimit = onSaveBudgetLimit
                 )
                 1 -> PersonAnalysisScreen(
-                    transactions = validTransactions,
-                    segmentedSwitcher = segmentedSwitcher
+                    transactions = validTransactions
                 )
                 else -> TrendAnalysisScreen(
                     transactions = validTransactions,
-                    isDark = isDark,
-                    segmentedSwitcher = segmentedSwitcher
+                    isDark = isDark
                 )
             }
         }
@@ -113,6 +120,9 @@ fun GeneralAnalysisScreen(
     preferenceManager: PreferenceManager?,
     ziraatRates: List<BankRate> = emptyList(),
     besPortfolios: List<BesPortfolio> = emptyList(),
+    expenseCategories: List<AppCategory> = emptyList(),
+    categoryBudgetLimits: Map<String, Double> = emptyMap(),
+    onSaveBudgetLimit: (String, Double?) -> Unit = { _, _ -> },
     segmentedSwitcher: @Composable () -> Unit = {}
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -267,6 +277,21 @@ fun GeneralAnalysisScreen(
         }
     }
 
+    var showLimitSheet by remember { mutableStateOf(false) }
+    val budgetProgressList = remember(categoryBudgetLimits, transactions) {
+        CategoryBudgetEvaluator.evaluateCurrentMonth(
+            limits = categoryBudgetLimits,
+            transactions = transactions
+        )
+    }
+    val currentMonthSpentByCat = remember(transactions) {
+        val cmBounds = getTimeBounds("Bu Ay")
+        transactions.filter {
+            it.type == TransactionType.EXPENSE && it.timestamp in cmBounds.first until cmBounds.second
+        }.groupBy { it.category.ifBlank { "Diğer" } }
+            .mapValues { entry -> entry.value.sumOf { it.amount } }
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -274,7 +299,6 @@ fun GeneralAnalysisScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(top = 4.dp, bottom = 92.dp)
     ) {
-        // 1. EXECUTIVE FINANCIAL HEALTH & CASHFLOW HERO (pixel-locked to top=4.dp across all tabs)
         item(key = "analytics_cashflow_hero") {
             AnalyticsExecutiveHealthHero(
                 periodLabel = selectedTime,
@@ -286,12 +310,7 @@ fun GeneralAnalysisScreen(
             )
         }
 
-        // 2. ANALIZ SUB-TAB SWITCHER (Genel Bakış · Kişi · Aylık Kıyas)
-        item(key = "analytics_segmented_switcher") {
-            segmentedSwitcher()
-        }
-
-        // 3. PERIOD SELECTOR PILLS
+        // PERIOD SELECTOR PILLS
         item(key = "analytics_periods") {
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -317,7 +336,7 @@ fun GeneralAnalysisScreen(
             }
         }
 
-        // 3. 2x2 EXECUTIVE PULSE KPI GRID
+        // 2x2 EXECUTIVE PULSE KPI GRID
         item(key = "analytics_pulse_grid") {
             AnalyticsPulseKpiGrid(
                 dailyBurnRate = dailyBurnRate,
@@ -331,6 +350,15 @@ fun GeneralAnalysisScreen(
                 unpaidCount = unpaidList.size,
                 unpaidTotal = unpaidTotal,
                 currencyFormat = format
+            )
+        }
+
+        // MONTHLY CATEGORY BUDGET LIMITS & ALERTS
+        item(key = "analytics_budget_limits") {
+            CategoryBudgetLimitsCard(
+                progressItems = budgetProgressList,
+                currencyFormat = format,
+                onOpenLimitManager = { showLimitSheet = true }
             )
         }
 
@@ -450,6 +478,17 @@ fun GeneralAnalysisScreen(
             )
         }
     }
+
+    if (showLimitSheet) {
+        CategoryBudgetLimitSheet(
+            expenseCategories = expenseCategories,
+            currentLimits = categoryBudgetLimits,
+            currentMonthSpentByCategory = currentMonthSpentByCat,
+            currencyFormat = format,
+            onSaveLimit = onSaveBudgetLimit,
+            onDismiss = { showLimitSheet = false }
+        )
+    }
 }
 
 @Composable
@@ -568,7 +607,6 @@ fun PersonAnalysisScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(top = 4.dp, bottom = 92.dp)
     ) {
-        // 1. PERSON EXECUTIVE HERO KPI (pixel-locked to top=4.dp across all tabs)
         item(key = "person_kpi") {
             PersonExecutiveKpiCard(
                 personName = selectedPerson,
@@ -580,11 +618,6 @@ fun PersonAnalysisScreen(
                 accent = activeAccent,
                 currencyFormat = format
             )
-        }
-
-        // 2. ANALIZ SUB-TAB SWITCHER
-        item(key = "person_segmented_switcher") {
-            segmentedSwitcher()
         }
 
         // 3. PERSON FILTER CHIPS

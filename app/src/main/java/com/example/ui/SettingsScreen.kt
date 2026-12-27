@@ -62,6 +62,7 @@ fun SettingsScreen(viewModel: BudgetViewModel) {
     val marketAlarms by viewModel.marketPriceAlarms.collectAsStateWithLifecycle()
     val monthlyPaymentRules by viewModel.monthlyPaymentRules.collectAsStateWithLifecycle()
     val remindMissingMonthlyPayments by viewModel.remindMissingMonthlyPayments.collectAsStateWithLifecycle()
+    val categoryBudgetLimits by viewModel.categoryBudgetLimits.collectAsStateWithLifecycle()
     val goldPrices by viewModel.goldPrices.collectAsStateWithLifecycle()
     val bankRates by viewModel.bankRates.collectAsStateWithLifecycle()
     val ziraatRates by viewModel.ziraatRates.collectAsStateWithLifecycle()
@@ -83,6 +84,7 @@ fun SettingsScreen(viewModel: BudgetViewModel) {
     // Modal sheets & dialogs
     var showCategorySheet by remember { mutableStateOf(false) }
     var showPersonSheet by remember { mutableStateOf(false) }
+    var showBudgetLimitSheet by remember { mutableStateOf(false) }
     var showPaymentRemindersSheet by remember { mutableStateOf(false) }
     var showMonthlyPaymentRulesSheet by remember { mutableStateOf(false) }
     var showMarketAlertsSheet by remember { mutableStateOf(false) }
@@ -179,6 +181,16 @@ fun SettingsScreen(viewModel: BudgetViewModel) {
             remindMissingMonthlyPayments -> "$trackedMonthlyCount kalem takipte · Bildirim açık"
             else -> "$trackedMonthlyCount kalem takipte · Bildirim kapalı"
         }
+    }
+
+    val budgetProgress = remember(categoryBudgetLimits, uiState.transactions) {
+        com.example.data.CategoryBudgetEvaluator.evaluateCurrentMonth(
+            limits = categoryBudgetLimits,
+            transactions = uiState.transactions
+        )
+    }
+    val budgetAlertCount = remember(budgetProgress) {
+        budgetProgress.count { it.status != com.example.data.BudgetLimitStatus.SAFE }
     }
 
     Box(
@@ -372,6 +384,25 @@ fun SettingsScreen(viewModel: BudgetViewModel) {
                             badgeText = persons.size.toString(),
                             testTag = "settings_persons_row",
                             onClick = { showPersonSheet = true }
+                        )
+                        SettingsInsetDivider()
+                        SettingsRowItem(
+                            icon = Icons.Rounded.TrackChanges,
+                            iconTint = if (budgetAlertCount > 0) coral else sky,
+                            title = "Aylık Bütçe Limitleri",
+                            subtitle = when {
+                                budgetProgress.isEmpty() -> "Gider kategorilerine aylık harcama sınırı ekleyin"
+                                budgetAlertCount > 0 -> "${budgetProgress.size} kategori takipte · $budgetAlertCount uyarı"
+                                else -> "${budgetProgress.size} kategori takipte · Tüm sınırlar güvenli"
+                            },
+                            badgeText = when {
+                                budgetAlertCount > 0 -> "$budgetAlertCount Uyarı"
+                                budgetProgress.isNotEmpty() -> "${budgetProgress.size}"
+                                else -> null
+                            },
+                            badgeColor = if (budgetAlertCount > 0) coral else sky,
+                            testTag = "settings_budget_limits_row",
+                            onClick = { showBudgetLimitSheet = true }
                         )
                     }
                 }
@@ -586,6 +617,24 @@ fun SettingsScreen(viewModel: BudgetViewModel) {
             onUpdatePerson = { person, newName -> viewModel.updatePerson(person.copy(name = newName)) },
             onDeletePerson = { person -> viewModel.deletePerson(person) },
             onDismiss = { showPersonSheet = false }
+        )
+    }
+
+    if (showBudgetLimitSheet) {
+        val currentMonthSpentByCat = remember(uiState.transactions) {
+            val cmBounds = getTimeBounds("Bu Ay")
+            uiState.transactions.filter {
+                it.type == TransactionType.EXPENSE && it.timestamp in cmBounds.first until cmBounds.second
+            }.groupBy { it.category.ifBlank { "Diğer" } }
+                .mapValues { entry -> entry.value.sumOf { it.amount } }
+        }
+        CategoryBudgetLimitSheet(
+            expenseCategories = expenseCategories,
+            currentLimits = categoryBudgetLimits,
+            currentMonthSpentByCategory = currentMonthSpentByCat,
+            currencyFormat = getCurrencyFormat(),
+            onSaveLimit = { cat, limit -> viewModel.setCategoryBudgetLimit(cat, limit) },
+            onDismiss = { showBudgetLimitSheet = false }
         )
     }
 

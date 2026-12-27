@@ -80,6 +80,7 @@ fun DashboardScreen(
     val marketPriceAlarms by viewModel.marketPriceAlarms.collectAsStateWithLifecycle()
     val monthlyPaymentRules by viewModel.monthlyPaymentRules.collectAsStateWithLifecycle()
     val remindMissingMonthlyPayments by viewModel.remindMissingMonthlyPayments.collectAsStateWithLifecycle()
+    val categoryBudgetLimits by viewModel.categoryBudgetLimits.collectAsStateWithLifecycle()
     val expenseCategories by viewModel.expenseCategories.collectAsStateWithLifecycle()
     val persons by viewModel.persons.collectAsStateWithLifecycle()
     val lastCloudSyncAt by viewModel.lastCloudSyncAt.collectAsStateWithLifecycle()
@@ -551,6 +552,12 @@ fun DashboardScreen(
             val portfolioCost = portfolioSnapshot.totalPaidAll
             val besTotal = portfolioSnapshot.besTotalValue
             val investRatio = if (cmIncome > 0) ((cmSaving / cmIncome) * 100).toInt().coerceIn(0, 100) else 0
+            val budgetAlerts = remember(categoryBudgetLimits, uiState.transactions) {
+                com.example.data.CategoryBudgetEvaluator.evaluateCurrentMonth(
+                    limits = categoryBudgetLimits,
+                    transactions = uiState.transactions
+                ).filter { it.status != com.example.data.BudgetLimitStatus.SAFE }
+            }
 
             Box(
                 modifier = Modifier
@@ -612,6 +619,18 @@ fun DashboardScreen(
                                 initialQuickPerson = item.suggestedPerson
                                 showAddDialog = true
                             },
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        )
+                    }
+                }
+
+                // 2B. Smart Monthly Category Budget Limit Alerts (only when >= 75% used)
+                if (budgetAlerts.isNotEmpty()) {
+                    item(key = "home_budget_alert_banner") {
+                        HomeBudgetAlertBanner(
+                            alerts = budgetAlerts,
+                            isBalanceHidden = isBalanceHidden,
+                            onOpenAnalytics = { selectedTab = 3 },
                             modifier = Modifier.padding(horizontal = 12.dp)
                         )
                     }
@@ -870,7 +889,12 @@ fun DashboardScreen(
                     bankRates = bankRates,
                     preferenceManager = viewModel.preferenceManager,
                     ziraatRates = ziraatRates,
-                    besPortfolios = uiState.besPortfolios
+                    besPortfolios = uiState.besPortfolios,
+                    expenseCategories = expenseCategories,
+                    categoryBudgetLimits = categoryBudgetLimits,
+                    onSaveBudgetLimit = { cat, limit ->
+                        viewModel.setCategoryBudgetLimit(cat, limit)
+                    }
                 )
             }
         } else if (selectedTab == 4) {

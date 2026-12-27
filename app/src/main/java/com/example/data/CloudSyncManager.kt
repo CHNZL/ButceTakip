@@ -144,7 +144,8 @@ object CloudSyncManager {
         persons: List<Person>,
         savings: List<SavingGoal>,
         besPortfolios: List<BesPortfolio>,
-        monthlyPaymentRulesJson: String
+        monthlyPaymentRulesJson: String,
+        categoryBudgetLimitsJson: String = "{}"
     ): Map<String, Any> {
         val txMaps = transactions.map { tx ->
             buildMap<String, Any> {
@@ -207,6 +208,7 @@ object CloudSyncManager {
             "savings" to savingMaps,
             "besPortfolios" to besMaps,
             "monthlyPaymentRulesJson" to monthlyPaymentRulesJson,
+            "categoryBudgetLimitsJson" to categoryBudgetLimitsJson,
             "updatedAt" to System.currentTimeMillis()
         )
     }

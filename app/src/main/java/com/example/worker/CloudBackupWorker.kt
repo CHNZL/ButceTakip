@@ -46,6 +46,7 @@ class CloudBackupWorker(
                           repository.getCategoriesByType("SAVING").first()
             val ppl = repository.allPersons.first()
             val rulesJson = com.example.data.MonthlyExpectedPaymentRule.listToJsonString(prefManager.monthlyPaymentRules)
+            val budgetLimitsJson = com.example.data.CategoryBudgetEvaluator.limitsToJsonString(prefManager.categoryBudgetLimits)
 
             val data = CloudSyncManager.buildBackupPayload(
                 transactions = txs,
@@ -53,7 +54,8 @@ class CloudBackupWorker(
                 persons = ppl,
                 savings = savings,
                 besPortfolios = besList,
-                monthlyPaymentRulesJson = rulesJson
+                monthlyPaymentRulesJson = rulesJson,
+                categoryBudgetLimitsJson = budgetLimitsJson
             )
 
             val result = CloudSyncManager.backupDataDetailed(userId, data)

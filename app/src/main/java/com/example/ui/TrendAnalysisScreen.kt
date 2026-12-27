@@ -160,7 +160,6 @@ fun TrendAnalysisScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(top = 4.dp, bottom = 92.dp)
     ) {
-        // 1. EXECUTIVE BU AY VS ÖNCEKİ AY HERO CARD (pixel-locked to top=4.dp across all tabs)
         item(key = "trend_mom_hero") {
             TrendExecutiveMomHeroCard(
                 filterLabel = if (selectedCategory == "Tümü") "Genel" else selectedCategory,
@@ -168,11 +167,6 @@ fun TrendAnalysisScreen(
                 prevMonth = prevMonthSummary,
                 currencyFormat = format
             )
-        }
-
-        // 2. ANALIZ SUB-TAB SWITCHER
-        item(key = "trend_segmented_switcher") {
-            segmentedSwitcher()
         }
 
         // 3. FILTER STRIP
@@ -458,9 +452,10 @@ private fun TrendExecutiveMomHeroCard(
     prevMonth: Triple<Double, Double, Double>,
     currencyFormat: NumberFormat
 ) {
-    val mint = Color(0xFF34D399)
-    val coral = Color(0xFFFB7185)
-    val sky = Color(0xFF38BDF8)
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val mint = if (isDark) Color(0xFF34D399) else Color(0xFF059669)
+    val coral = if (isDark) Color(0xFFFB7185) else Color(0xFFE11D48)
+    val sky = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
 
     val thisNet = thisMonth.first - thisMonth.second - thisMonth.third
     val prevNet = prevMonth.first - prevMonth.second - prevMonth.third
@@ -474,61 +469,140 @@ private fun TrendExecutiveMomHeroCard(
     fun fmtPct(p: Int?): String = if (p == null) "—" else "${if (p >= 0) "+" else ""}%$p"
 
     val vol = (thisMonth.first + thisMonth.second + thisMonth.third).coerceAtLeast(1.0)
-    val segments = if (thisMonth.first > 0.0 || thisMonth.second > 0.0 || thisMonth.third > 0.0) {
-        buildList {
-            if (thisMonth.first > 0.0) add(ExecutiveHeroSegment((thisMonth.first / vol).toFloat(), mint))
-            if (thisMonth.second > 0.0) add(ExecutiveHeroSegment((thisMonth.second / vol).toFloat(), coral))
-            if (thisMonth.third > 0.0) add(ExecutiveHeroSegment((thisMonth.third / vol).toFloat(), sky))
-        }
-    } else emptyList()
-
     val statusColor = if (netDiff >= 0.0) mint else coral
 
-    ExecutiveHeroCard(
-        title = "BU AY vs ÖNCEKİ AY",
-        tag = filterLabel,
-        headlineText = "${if (thisNet > 0.0) "+" else ""}${currencyFormat.format(thisNet)}",
-        headlineColor = if (thisNet < 0.0) coral else Color(0xFFF8FAFC),
-        gradientColors = listOf(Color(0xFF151C2F), Color(0xFF0E1626), Color(0xFF0A111E)),
-        primaryGlowColor = sky,
-        secondaryGlowColor = mint,
-        headerStatusBadge = {
-            ExecutiveHeroStatusPill(
-                text = if (netDiffPct != null) {
-                    "${if (netDiffPct >= 0) "↗ +" else "↘ "}$netDiffPct%"
-                } else {
-                    "Aylık Kıyas"
-                },
-                accentColor = statusColor,
-                showDot = netDiffPct == null,
-                useMono = netDiffPct != null
-            )
-        },
-        headlineRightPill = ExecutiveHeroRightPill(
-            text = "Önc: ${currencyFormat.format(prevNet)}",
-            useMono = true
-        ),
-        insightText = "Önceki aya göre: Gelir ${fmtPct(incPct)} · Gider ${fmtPct(expPct)} · Birikim ${fmtPct(savPct)}",
-        segments = segments,
-        tiles = listOf(
-            ExecutiveHeroKpiTileData(
-                label = "Gelir",
-                value = currencyFormat.format(thisMonth.first),
-                accentColor = mint
-            ),
-            ExecutiveHeroKpiTileData(
-                label = "Gider",
-                value = currencyFormat.format(thisMonth.second),
-                accentColor = coral
-            ),
-            ExecutiveHeroKpiTileData(
-                label = "Birikim",
-                value = currencyFormat.format(thisMonth.third),
-                accentColor = sky
-            )
-        ),
-        cardTestTag = "trend_mom_hero_card"
-    )
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val borderColor = if (isDark) CyberBorderStroke else Color(0xFFDCE4EF)
+    val chipBg = if (isDark) Color(0xFF141D2E) else Color(0xFFF4F7FB)
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = surfaceColor,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = if (isDark) 0.dp else 1.5.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "BU AY vs ÖNCEKİ AY",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Surface(shape = RoundedCornerShape(6.dp), color = chipBg) {
+                            Text(
+                                text = filterLabel,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "${if (thisNet > 0.0) "+" else ""}${currencyFormat.format(thisNet)}",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (thisNet < 0.0) coral else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(99.dp),
+                    color = statusColor.copy(alpha = if (isDark) 0.16f else 0.11f),
+                    border = BorderStroke(0.6.dp, statusColor.copy(alpha = 0.35f))
+                ) {
+                    Text(
+                        text = if (netDiffPct != null) {
+                            "${if (netDiffPct >= 0) "↗ +" else "↘ "}$netDiffPct%"
+                        } else {
+                            "Önc: ${currencyFormat.format(prevNet)}"
+                        },
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = statusColor,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        maxLines = 1
+                    )
+                }
+            }
+
+            if (thisMonth.first > 0.0 || thisMonth.second > 0.0 || thisMonth.third > 0.0) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(chipBg),
+                        horizontalArrangement = Arrangement.spacedBy(1.5.dp)
+                    ) {
+                        if (thisMonth.first > 0.0) Box(modifier = Modifier.fillMaxHeight().weight((thisMonth.first / vol).toFloat()).background(mint))
+                        if (thisMonth.second > 0.0) Box(modifier = Modifier.fillMaxHeight().weight((thisMonth.second / vol).toFloat()).background(coral))
+                        if (thisMonth.third > 0.0) Box(modifier = Modifier.fillMaxHeight().weight((thisMonth.third / vol).toFloat()).background(sky))
+                    }
+                    Text(
+                        text = "Önceki aya göre: Gelir ${fmtPct(incPct)} · Gider ${fmtPct(expPct)} · Birikim ${fmtPct(savPct)}",
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                TrendMiniStatChip("Gelir", currencyFormat.format(thisMonth.first), mint, chipBg, Modifier.weight(1f))
+                TrendMiniStatChip("Gider", currencyFormat.format(thisMonth.second), coral, chipBg, Modifier.weight(1f))
+                TrendMiniStatChip("Birikim", currencyFormat.format(thisMonth.third), sky, chipBg, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrendMiniStatChip(
+    label: String,
+    value: String,
+    accentColor: Color,
+    containerColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(shape = RoundedCornerShape(11.dp), color = containerColor, modifier = modifier) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(accentColor))
+                Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+            Text(value, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
 }
 
 @Composable

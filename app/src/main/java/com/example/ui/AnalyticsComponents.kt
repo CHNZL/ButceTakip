@@ -134,9 +134,8 @@ fun AnalyticsSegmentedTopBar(
 }
 
 /**
- * Executive Cashflow & Weighted Financial Health Hero Card.
- * Deep metallic obsidian-emerald vault surface with smooth 0–100 health score,
- * proportional allocation bar, and 3 recessed glass KPI tiles.
+ * Compact Theme-Adaptive Cashflow & Financial Health Header for Analiz.
+ * Displays Net Cashflow, 0-100 health score pill, proportional bar, and 3 key totals.
  */
 @Composable
 fun AnalyticsExecutiveHealthHero(
@@ -151,17 +150,12 @@ fun AnalyticsExecutiveHealthHero(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val netBalance = income - expense - saving
 
-    val mint = Color(0xFF34D399)
-    val coral = Color(0xFFFB7185)
-    val sky = Color(0xFF38BDF8)
-    val amber = Color(0xFFFBBF24)
-    val subtleText = Color(0xFFA3B4CA)
-    val primaryText = Color(0xFFF8FAFC)
+    val mint = if (isDark) Color(0xFF34D399) else Color(0xFF059669)
+    val coral = if (isDark) Color(0xFFFB7185) else Color(0xFFE11D48)
+    val sky = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+    val amber = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706)
+    val subtleText = MaterialTheme.colorScheme.onSurfaceVariant
 
-    // Transparent weighted 0–100 Financial Health Score:
-    // 50 pts: Expense/Income discipline (<=50% full 50, >=100% 0)
-    // 35 pts: Saving/Income rate (>=25% full 35)
-    // 15 pts: Payment completion discipline (paidExpenseRatio * 15)
     val healthScore = remember(income, expense, saving, paidExpenseRatio) {
         if (income <= 0.0 && expense <= 0.0 && saving <= 0.0) {
             0
@@ -202,68 +196,170 @@ fun AnalyticsExecutiveHealthHero(
     val savBar = (saving / totalBase).toFloat().coerceIn(0f, 1f - expBar)
     val remBar = (1f - expBar - savBar).coerceAtLeast(0f)
 
-    val segments = if (income > 0.0 || expense > 0.0 || saving > 0.0) {
-        buildList {
-            if (expBar > 0f) add(ExecutiveHeroSegment(expBar, coral))
-            if (savBar > 0f) add(ExecutiveHeroSegment(savBar, sky))
-            if (remBar > 0f && income > 0.0) add(ExecutiveHeroSegment(remBar, mint))
-        }
-    } else emptyList()
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val borderColor = if (isDark) CyberBorderStroke else Color(0xFFDCE4EF)
+    val chipBg = if (isDark) Color(0xFF141D2E) else Color(0xFFF4F7FB)
 
-    val paidPct = (paidExpenseRatio * 100.0).toInt().coerceIn(0, 100)
-    val insightLine = if (income > 0.0) {
-        "Gider %$expPctOfIncome · Birikim %$savPctOfIncome · Serbest %$remPctOfIncome"
-    } else {
-        "Seçili dönem nakit akışı ve finansal sağlık özeti"
-    }
-
-    ExecutiveHeroCard(
-        title = "NET NAKİT AKIŞI",
-        tag = periodLabel,
-        headlineText = "${if (netBalance > 0) "+" else ""}${currencyFormat.format(netBalance)}",
-        headlineColor = if (netBalance < 0.0) coral else primaryText,
-        gradientColors = listOf(Color(0xFF0E1F26), Color(0xFF111B2D), Color(0xFF09131F)),
-        primaryGlowColor = healthColor,
-        secondaryGlowColor = sky,
-        headerStatusBadge = {
-            ExecutiveHeroStatusPill(
-                text = if (healthScore > 0) "Skor $healthScore · $healthLabel" else healthLabel,
-                accentColor = healthColor,
-                icon = Icons.Rounded.Verified,
-                useMono = true
-            )
-        },
-        headlineRightPill = if (income > 0.0 || expense > 0.0) {
-            ExecutiveHeroRightPill(
-                text = "Ödeme %$paidPct",
-                textColor = if (paidPct >= 100) mint else amber,
-                containerColor = (if (paidPct >= 100) mint else amber).copy(alpha = 0.14f),
-                borderColor = (if (paidPct >= 100) mint else amber).copy(alpha = 0.34f),
-                useMono = true
-            )
-        } else null,
-        insightText = insightLine,
-        segments = segments,
-        tiles = listOf(
-            ExecutiveHeroKpiTileData(
-                label = "Gelir",
-                value = currencyFormat.format(income),
-                accentColor = mint
-            ),
-            ExecutiveHeroKpiTileData(
-                label = "Gider",
-                value = currencyFormat.format(expense),
-                accentColor = coral
-            ),
-            ExecutiveHeroKpiTileData(
-                label = "Birikim",
-                value = currencyFormat.format(saving),
-                accentColor = sky
-            )
-        ),
-        cardTestTag = "analytics_health_hero",
+    Surface(
         modifier = modifier
-    )
+            .fillMaxWidth()
+            .testTag("analytics_health_hero"),
+        shape = RoundedCornerShape(18.dp),
+        color = surfaceColor,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = if (isDark) 0.dp else 1.5.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "NET NAKİT AKIŞI",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp,
+                            color = subtleText
+                        )
+                        Surface(shape = RoundedCornerShape(6.dp), color = chipBg) {
+                            Text(
+                                text = periodLabel,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = subtleText,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "${if (netBalance > 0) "+" else ""}${currencyFormat.format(netBalance)}",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (netBalance < 0.0) coral else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(99.dp),
+                    color = healthColor.copy(alpha = if (isDark) 0.16f else 0.11f),
+                    border = BorderStroke(0.6.dp, healthColor.copy(alpha = 0.35f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Verified,
+                            contentDescription = null,
+                            tint = healthColor,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = if (healthScore > 0) "Skor $healthScore · $healthLabel" else healthLabel,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = healthColor,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            if (income > 0.0 || expense > 0.0 || saving > 0.0) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(chipBg),
+                        horizontalArrangement = Arrangement.spacedBy(1.5.dp)
+                    ) {
+                        if (expBar > 0f) Box(modifier = Modifier.fillMaxHeight().weight(expBar).background(coral))
+                        if (savBar > 0f) Box(modifier = Modifier.fillMaxHeight().weight(savBar).background(sky))
+                        if (remBar > 0f && income > 0.0) Box(modifier = Modifier.fillMaxHeight().weight(remBar).background(mint))
+                    }
+                    if (income > 0.0) {
+                        Text(
+                            text = "Gider %$expPctOfIncome · Birikim %$savPctOfIncome · Serbest %$remPctOfIncome",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = subtleText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CompactAnalyticsStatChip("Gelir", currencyFormat.format(income), mint, chipBg, Modifier.weight(1f))
+                CompactAnalyticsStatChip("Gider", currencyFormat.format(expense), coral, chipBg, Modifier.weight(1f))
+                CompactAnalyticsStatChip("Birikim", currencyFormat.format(saving), sky, chipBg, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactAnalyticsStatChip(
+    label: String,
+    value: String,
+    accentColor: Color,
+    containerColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(11.dp),
+        color = containerColor,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(accentColor))
+                Text(
+                    text = label,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+            Text(
+                text = value,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }
 
 /**
@@ -1063,7 +1159,7 @@ private fun AnalyticsMicroAvgWell(
 }
 
 /**
- * Executive Hero Card for the selected Person in PersonAnalysisScreen.
+ * Compact Theme-Adaptive Summary Card for PersonAnalysisScreen.
  */
 @Composable
 fun PersonExecutiveKpiCard(
@@ -1077,61 +1173,114 @@ fun PersonExecutiveKpiCard(
     currencyFormat: NumberFormat,
     modifier: Modifier = Modifier
 ) {
-    val sky = Color(0xFF38BDF8)
-    val amber = Color(0xFFFBBF24)
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val sky = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+    val amber = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706)
     val shareRatio = ((shareOfAllPct ?: if (totalAmount > 0.0) 100 else 0) / 100f).coerceIn(0f, 1f)
 
-    val segments = if (totalAmount > 0.0) {
-        buildList {
-            if (shareRatio > 0f) add(ExecutiveHeroSegment(shareRatio, accent))
-            if (shareRatio < 1f) add(ExecutiveHeroSegment(1f - shareRatio, Color.White.copy(alpha = 0.22f)))
-        }
-    } else emptyList()
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val borderColor = if (isDark) CyberBorderStroke else Color(0xFFDCE4EF)
+    val chipBg = if (isDark) Color(0xFF141D2E) else Color(0xFFF4F7FB)
 
-    ExecutiveHeroCard(
-        title = typeLabel,
-        tag = personName,
-        headlineText = currencyFormat.format(totalAmount),
-        headlineColor = Color(0xFFF8FAFC),
-        gradientColors = listOf(Color(0xFF161D2F), Color(0xFF101829), Color(0xFF0A1220)),
-        primaryGlowColor = accent,
-        secondaryGlowColor = sky,
-        headerStatusBadge = {
-            ExecutiveHeroStatusPill(
-                text = shareOfAllPct?.let { "Toplamın %$it'i" } ?: "$txCount işlem",
-                accentColor = accent,
-                useMono = true
-            )
-        },
-        headlineRightPill = ExecutiveHeroRightPill(
-            text = "$txCount işlem"
-        ),
-        insightText = if (txCount > 0) {
-            "$personName · İşlem başı ortalama ${currencyFormat.format(avgAmount)}"
-        } else {
-            "Seçilen kişi ve dönemde kayıt bulunamadı"
-        },
-        segments = segments,
-        tiles = listOf(
-            ExecutiveHeroKpiTileData(
-                label = "İşlem Adedi",
-                value = "$txCount kayıt",
-                accentColor = accent
-            ),
-            ExecutiveHeroKpiTileData(
-                label = "Ortalama",
-                value = currencyFormat.format(avgAmount),
-                accentColor = sky
-            ),
-            ExecutiveHeroKpiTileData(
-                label = "Toplam Pay",
-                value = shareOfAllPct?.let { "%$it" } ?: if (totalAmount > 0.0) "%100" else "%0",
-                accentColor = amber
-            )
-        ),
-        cardTestTag = "person_executive_hero",
+    Surface(
         modifier = modifier
-    )
+            .fillMaxWidth()
+            .testTag("person_executive_hero"),
+        shape = RoundedCornerShape(18.dp),
+        color = surfaceColor,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = if (isDark) 0.dp else 1.5.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = typeLabel,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Surface(shape = RoundedCornerShape(6.dp), color = chipBg) {
+                            Text(
+                                text = personName,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = currencyFormat.format(totalAmount),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(99.dp),
+                    color = accent.copy(alpha = if (isDark) 0.16f else 0.11f),
+                    border = BorderStroke(0.6.dp, accent.copy(alpha = 0.35f))
+                ) {
+                    Text(
+                        text = shareOfAllPct?.let { "Toplamın %$it'i" } ?: "$txCount işlem",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = accent,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        maxLines = 1
+                    )
+                }
+            }
+
+            if (totalAmount > 0.0) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(chipBg)
+                ) {
+                    if (shareRatio > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(shareRatio)
+                                .background(accent)
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CompactAnalyticsStatChip("İşlem", "$txCount kayıt", accent, chipBg, Modifier.weight(1f))
+                CompactAnalyticsStatChip("Ortalama", currencyFormat.format(avgAmount), sky, chipBg, Modifier.weight(1f))
+                CompactAnalyticsStatChip("Pay", shareOfAllPct?.let { "%$it" } ?: if (totalAmount > 0.0) "%100" else "%0", amber, chipBg, Modifier.weight(1f))
+            }
+        }
+    }
 }
 
 /**

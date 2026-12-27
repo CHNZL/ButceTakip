@@ -103,6 +103,9 @@ class BudgetViewModel(
     private val _remindMissingMonthlyPayments = MutableStateFlow(preferenceManager.remindMissingMonthlyPayments)
     val remindMissingMonthlyPayments = _remindMissingMonthlyPayments.asStateFlow()
 
+    private val _categoryBudgetLimits = MutableStateFlow(preferenceManager.categoryBudgetLimits)
+    val categoryBudgetLimits = _categoryBudgetLimits.asStateFlow()
+
     private val _isCloudConfigured = MutableStateFlow(CloudSyncManager.isConfigured)
     val isCloudConfigured = _isCloudConfigured.asStateFlow()
 
@@ -207,6 +210,21 @@ class BudgetViewModel(
     fun setRemindMissingMonthlyPayments(enabled: Boolean) {
         preferenceManager.remindMissingMonthlyPayments = enabled
         _remindMissingMonthlyPayments.value = enabled
+    }
+
+    fun setCategoryBudgetLimit(categoryName: String, limitAmount: Double?) {
+        val cleanName = categoryName.trim()
+        if (cleanName.isBlank()) return
+        val normKey = com.example.data.CategoryBudgetEvaluator.normalizeKey(cleanName)
+        val updated = _categoryBudgetLimits.value
+            .filterKeys { com.example.data.CategoryBudgetEvaluator.normalizeKey(it) != normKey }
+            .toMutableMap()
+        if (limitAmount != null && limitAmount.isFinite() && limitAmount > 0.0) {
+            updated[cleanName] = limitAmount
+        }
+        preferenceManager.categoryBudgetLimits = updated
+        _categoryBudgetLimits.value = updated
+        backupToCloudSilently()
     }
 
     fun toggleMonthlyPaymentRule(
@@ -870,6 +888,7 @@ class BudgetViewModel(
                 repository.getCategoriesByType("SAVING").first()
             val ppl = repository.allPersons.first()
             val rulesJson = com.example.data.MonthlyExpectedPaymentRule.listToJsonString(preferenceManager.monthlyPaymentRules)
+            val budgetLimitsJson = com.example.data.CategoryBudgetEvaluator.limitsToJsonString(preferenceManager.categoryBudgetLimits)
 
             val data = CloudSyncManager.buildBackupPayload(
                 transactions = txs,
@@ -877,7 +896,8 @@ class BudgetViewModel(
                 persons = ppl,
                 savings = savings,
                 besPortfolios = besList,
-                monthlyPaymentRulesJson = rulesJson
+                monthlyPaymentRulesJson = rulesJson,
+                categoryBudgetLimitsJson = budgetLimitsJson
             )
 
             val result = CloudSyncManager.backupDataDetailed(userId, data)
@@ -995,6 +1015,15 @@ class BudgetViewModel(
                         if (restoredRules.isNotEmpty()) {
                             preferenceManager.monthlyPaymentRules = restoredRules
                             _monthlyPaymentRules.value = restoredRules
+                        }
+                    }
+
+                    val rawBudgetLimitsJson = data["categoryBudgetLimitsJson"] as? String
+                    if (!rawBudgetLimitsJson.isNullOrBlank()) {
+                        val restoredLimits = com.example.data.CategoryBudgetEvaluator.limitsFromJsonString(rawBudgetLimitsJson)
+                        if (restoredLimits.isNotEmpty()) {
+                            preferenceManager.categoryBudgetLimits = restoredLimits
+                            _categoryBudgetLimits.value = restoredLimits
                         }
                     }
 
