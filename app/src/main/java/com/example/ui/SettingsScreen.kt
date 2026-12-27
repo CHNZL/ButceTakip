@@ -78,6 +78,7 @@ fun SettingsScreen(viewModel: BudgetViewModel) {
     var silentHoursEnabled by remember { mutableStateOf(viewModel.preferenceManager.silentHoursEnabled) }
     var silentHoursStart by remember { mutableStateOf(viewModel.preferenceManager.silentHoursStart) }
     var silentHoursEnd by remember { mutableStateOf(viewModel.preferenceManager.silentHoursEnd) }
+    var useTestChannel by remember { mutableStateOf(viewModel.preferenceManager.useTestUpdateChannel) }
 
     // Modal sheets & dialogs
     var showCategorySheet by remember { mutableStateOf(false) }
@@ -484,7 +485,7 @@ fun SettingsScreen(viewModel: BudgetViewModel) {
                             icon = Icons.Rounded.SystemUpdate,
                             iconTint = MaterialTheme.colorScheme.primary,
                             title = "Güncellemeleri Denetle",
-                            subtitle = "Mevcut sürüm: v${BuildConfig.VERSION_NAME}",
+                            subtitle = "Mevcut sürüm: v${BuildConfig.VERSION_NAME} • ${if (useTestChannel) "Test Kanalı" else "Kararlı Kanal"}",
                             testTag = "settings_check_update_row",
                             onClick = {
                                 updateDialogState = UpdateDialogState.Checking
@@ -493,9 +494,50 @@ fun SettingsScreen(viewModel: BudgetViewModel) {
                                     updateDialogState = if (info != null) {
                                         UpdateDialogState.Available(info)
                                     } else {
-                                        UpdateDialogState.UpToDate(BuildConfig.VERSION_NAME)
+                                        UpdateDialogState.UpToDate(
+                                            currentVersion = BuildConfig.VERSION_NAME,
+                                            isTestChannel = useTestChannel
+                                        )
                                     }
                                 }
+                            }
+                        )
+                        SettingsInsetDivider()
+                        SettingsRowItem(
+                            icon = Icons.Rounded.Science,
+                            iconTint = indigo,
+                            title = "Test Sürümü Kanalı",
+                            subtitle = if (useTestChannel) {
+                                "Aktif — Ön izleme ve test güncellemelerini alır"
+                            } else {
+                                "Kapalı — Yalnızca herkese açık kararlı sürümler alınır"
+                            },
+                            showChevron = false,
+                            testTag = "settings_test_channel_row",
+                            onClick = {
+                                val next = !useTestChannel
+                                useTestChannel = next
+                                viewModel.preferenceManager.useTestUpdateChannel = next
+                                Toast.makeText(
+                                    context,
+                                    if (next) "Test kanalı açıldı" else "Kararlı sürüm kanalına geçildi",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            trailing = {
+                                Switch(
+                                    checked = useTestChannel,
+                                    onCheckedChange = { enabled ->
+                                        useTestChannel = enabled
+                                        viewModel.preferenceManager.useTestUpdateChannel = enabled
+                                        Toast.makeText(
+                                            context,
+                                            if (enabled) "Test kanalı açıldı" else "Kararlı sürüm kanalına geçildi",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    },
+                                    modifier = Modifier.testTag("settings_test_channel_switch")
+                                )
                             }
                         )
                         SettingsInsetDivider()
@@ -650,14 +692,17 @@ fun SettingsScreen(viewModel: BudgetViewModel) {
     }
 
     updateDialogState?.let { dialogState ->
+        val isMandatory = (dialogState as? UpdateDialogState.Available)?.info?.isMandatory == true
         AppUpdateDialog(
             state = dialogState,
             onInstall = { info ->
                 appUpdater.downloadAndInstallUpdate(info)
-                Toast.makeText(context, "Güncelleme indiriliyor...", Toast.LENGTH_SHORT).show()
-                updateDialogState = null
             },
-            onDismiss = { updateDialogState = null }
+            onDismiss = {
+                if (!isMandatory) {
+                    updateDialogState = null
+                }
+            }
         )
     }
 

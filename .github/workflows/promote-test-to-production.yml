@@ -1,0 +1,94 @@
+name: Test Surumunu Herkese Yayinla
+
+on:
+  workflow_dispatch:
+    inputs:
+      is_mandatory:
+        description: "Zorunlu Güncelleme mi? (Evet ise eski kullanıcılar güncellemeden devam edemez)"
+        required: false
+        default: false
+        type: boolean
+      min_supported_version_code:
+        description: "Zorunlu Güncelleme Alt Sınırı (Opsiyonel sürüm kodu; boşsa tüm eski sürümler zorunlu)"
+        required: false
+        default: ""
+        type: string
+      release_notes:
+        description: "Sürüm Notları (Boş bırakılırsa test sürümündeki notlar kullanılır)"
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  promote-test-to-latest:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Test Sürümündeki Dosyaları İndir
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p promote_dist
+          gh release download test \
+            --repo "${{ github.repository }}" \
+            --dir promote_dist \
+            --pattern "ButceTakip.apk" \
+            --pattern "version.json" \
+            --clobber
+
+      - name: Sürüm Bilgisini Herkese Açık Kanal İçin Güncelle
+        env:
+          IS_MANDATORY: ${{ inputs.is_mandatory }}
+          MIN_SUPPORTED: ${{ inputs.min_supported_version_code }}
+          CUSTOM_NOTES: ${{ inputs.release_notes }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          version_path = "promote_dist/version.json"
+          with open(version_path, "r", encoding="utf-8") as f:
+              data = json.load(f)
+
+          is_mandatory = os.environ.get("IS_MANDATORY", "false").lower() == "true"
+          min_raw = os.environ.get("MIN_SUPPORTED", "").strip()
+          min_supported = int(min_raw) if min_raw.isdigit() else 0
+          custom_notes = os.environ.get("CUSTOM_NOTES", "").strip()
+          final_notes = custom_notes if custom_notes else data.get("releaseNotes", "")
+
+          data["channel"] = "latest"
+          data["downloadUrl"] = f"https://github.com/{repo}/releases/download/latest/ButceTakip.apk"
+          data["releaseNotes"] = final_notes
+          data["isMandatory"] = is_mandatory
+          data["minSupportedVersionCode"] = min_supported
+
+          with open(version_path, "w", encoding="utf-8") as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+
+          body_lines = []
+          if is_mandatory or min_supported > 0:
+              if min_supported > 0:
+                  body_lines.append(f"**[ZORUNLU GÜNCELLEME]** Sürüm kodu {min_supported} altındaki kullanıcılar için güncelleme zorunludur.")
+              else:
+                  body_lines.append("**[ZORUNLU GÜNCELLEME]** Bu sürüm tüm eski kullanıcılar için zorunlu tutulmuştur.")
+          if final_notes:
+              body_lines.append(final_notes)
+
+          with open("promote_dist/release_body.md", "w", encoding="utf-8") as f:
+              f.write("\n\n".join(body_lines) if body_lines else f"Sürüm v{data.get('versionName', '')} yayınlandı.")
+          PY
+
+      - name: Herkese Açık Latest Sürümü Yayınla
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: "latest"
+          name: "Sürekli Güncel Sürüm"
+          body_path: promote_dist/release_body.md
+          prerelease: false
+          files: |
+            promote_dist/ButceTakip.apk
+            promote_dist/version.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

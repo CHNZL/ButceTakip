@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        AppUpdater(this).resumePendingInstallIfPermitted()
         checkUpdateTrigger.value += 1
     }
 
@@ -119,10 +120,12 @@ class MainActivity : ComponentActivity() {
                         state = UpdateDialogState.Available(info),
                         onInstall = { selected ->
                             appUpdater.downloadAndInstallUpdate(selected)
-                            Toast.makeText(this@MainActivity, "Güncelleme indiriliyor...", Toast.LENGTH_SHORT).show()
-                            updateInfo = null
                         },
-                        onDismiss = { updateInfo = null }
+                        onDismiss = {
+                            if (!info.isMandatory) {
+                                updateInfo = null
+                            }
+                        }
                     )
                 }
 

@@ -13,6 +13,7 @@ import androidx.work.WorkerParameters
 import com.example.MainActivity
 import com.example.R
 import com.example.updater.AppUpdater
+import com.example.updater.UpdateInfo
 
 class AppUpdateWorker(
     appContext: Context,
@@ -22,14 +23,14 @@ class AppUpdateWorker(
     override suspend fun doWork(): Result {
         val appUpdater = AppUpdater(applicationContext)
         val updateInfo = appUpdater.checkForUpdate()
-        
+
         if (updateInfo != null) {
-            showUpdateNotification(updateInfo.versionName)
+            showUpdateNotification(updateInfo)
         }
         return Result.success()
     }
 
-    private fun showUpdateNotification(versionName: String) {
+    private fun showUpdateNotification(updateInfo: UpdateInfo) {
         val channelId = "app_update_channel"
         val notificationId = 1002
 
@@ -53,11 +54,25 @@ class AppUpdateWorker(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val title = when {
+            updateInfo.isMandatory -> "Zorunlu Güncelleme Mevcut!"
+            updateInfo.isTestChannel -> "Yeni Test Sürümü Mevcut!"
+            else -> "Yeni Güncelleme Mevcut!"
+        }
+        val contentText = when {
+            updateInfo.isMandatory -> "Sürüm ${updateInfo.versionName} için zorunlu güncelleme yayınlandı. Devam etmek için güncelleyin."
+            updateInfo.isTestChannel -> "Test sürümü ${updateInfo.versionName} hazır. Denemek için dokunun."
+            else -> "Sürüm ${updateInfo.versionName} indirilebilir durumda. Güncellemek için dokunun."
+        }
+
         val builder = NotificationCompat.Builder(applicationContext, channelId)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Yeni Güncelleme Mevcut!")
-            .setContentText("Sürüm $versionName indirilebilir durumda. Güncellemek için dokunun.")
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentTitle(title)
+            .setContentText(contentText)
+            .setPriority(
+                if (updateInfo.isMandatory) NotificationCompat.PRIORITY_HIGH
+                else NotificationCompat.PRIORITY_DEFAULT
+            )
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
 

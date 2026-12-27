@@ -1,10 +1,34 @@
-name: Otomatik APK Olustur ve Yayinla
+name: Test APK Olustur ve Yayinla
 
 on:
   push:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      release_channel:
+        description: "Yayın Kanalı (test: Sadece Test Sürüm | latest: Herkese Yayınla)"
+        required: true
+        default: "test"
+        type: choice
+        options:
+          - test
+          - latest
+      is_mandatory:
+        description: "Zorunlu Güncelleme mi? (Evet ise kullanıcı güncellemeden devam edemez)"
+        required: false
+        default: false
+        type: boolean
+      min_supported_version_code:
+        description: "Zorunlu Güncelleme Alt Sınırı (Opsiyonel sürüm kodu; boşsa tüm eski sürümler zorunlu)"
+        required: false
+        default: ""
+        type: string
+      release_notes:
+        description: "Sürüm Notları"
+        required: false
+        default: "İşlem giriş pencerelerinin otomatik ve istemsiz kapanma sorunu çözüldü."
+        type: string
 
 jobs:
   build-and-release:
@@ -39,6 +63,38 @@ jobs:
       - name: Gradle'ı Ayarla
         uses: gradle/actions/setup-gradle@v3
 
+      - name: Hedef Kanalı Belirle
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            CHANNEL="${{ inputs.release_channel }}"
+            IS_MANDATORY="${{ inputs.is_mandatory }}"
+            MIN_SUPPORTED="${{ inputs.min_supported_version_code }}"
+            NOTES="${{ inputs.release_notes }}"
+          else
+            CHANNEL="test"
+            IS_MANDATORY="false"
+            MIN_SUPPORTED=""
+            NOTES="Test sürümü otomatik olarak derlendi (Değişiklikleri test kanalından deneyebilirsiniz)."
+          fi
+
+          if [ "$CHANNEL" = "latest" ]; then
+            echo "TAG_NAME=latest" >> $GITHUB_ENV
+            echo "PRERELEASE=false" >> $GITHUB_ENV
+            echo "RELEASE_TITLE=Sürekli Güncel Sürüm" >> $GITHUB_ENV
+          else
+            echo "TAG_NAME=test" >> $GITHUB_ENV
+            echo "PRERELEASE=true" >> $GITHUB_ENV
+            echo "RELEASE_TITLE=Test / Ön İzleme Sürümü" >> $GITHUB_ENV
+          fi
+
+          echo "IS_MANDATORY=$IS_MANDATORY" >> $GITHUB_ENV
+          echo "MIN_SUPPORTED=$MIN_SUPPORTED" >> $GITHUB_ENV
+          {
+            echo 'RELEASE_NOTES<<EOF_NOTES'
+            printf '%s\n' "$NOTES"
+            echo 'EOF_NOTES'
+          } >> $GITHUB_ENV
+
       - name: Versiyon Bilgisini Guncelle
         run: |
           NEW_VERSION_CODE=${{ github.run_number }}
@@ -53,29 +109,59 @@ jobs:
         run: |
           VERSION_CODE=$(grep 'versionCode =' app/build.gradle.kts | head -1 | awk '{print $3}')
           VERSION_NAME=$(grep 'versionName =' app/build.gradle.kts | head -1 | awk '{print $3}' | tr -d '"')
-          
-          echo "Versiyon: $VERSION_NAME, Kod: $VERSION_CODE"
-          
-          cat <<EOF > version.json
-          {
-            "versionCode": $VERSION_CODE,
-            "versionName": "$VERSION_NAME",
-            "downloadUrl": "https://github.com/CHNZL/ButceTakip/releases/download/latest/ButceTakip.apk",
-            "releaseNotes": "İşlem giriş pencerelerinin otomatik ve istemsiz kapanma sorunu çözüldü."
-          }
-          EOF
+          export VERSION_CODE VERSION_NAME
+          echo "Versiyon: $VERSION_NAME, Kod: $VERSION_CODE, Kanal: $TAG_NAME, Zorunlu: $IS_MANDATORY"
 
-      - name: APK ve Version Dosyasını Kopyala
+          python3 - <<'PY'
+          import json, os
+
+          tag = os.environ["TAG_NAME"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          version_code = int(os.environ["VERSION_CODE"])
+          version_name = os.environ["VERSION_NAME"]
+          is_mandatory = os.environ.get("IS_MANDATORY", "false").lower() == "true"
+          min_raw = os.environ.get("MIN_SUPPORTED", "").strip()
+          min_supported = int(min_raw) if min_raw.isdigit() else 0
+          notes = os.environ.get("RELEASE_NOTES", "").strip()
+
+          payload = {
+              "versionCode": version_code,
+              "versionName": version_name,
+              "channel": tag,
+              "downloadUrl": f"https://github.com/{repo}/releases/download/{tag}/ButceTakip.apk",
+              "releaseNotes": notes,
+              "isMandatory": is_mandatory,
+              "minSupportedVersionCode": min_supported,
+          }
+          with open("version.json", "w", encoding="utf-8") as f:
+              json.dump(payload, f, ensure_ascii=False, indent=2)
+
+          body_lines = []
+          if tag == "test":
+              body_lines.append("**[TEST SÜRÜMÜ]** Bu sürüm yalnızca Test Kanalı aktif olan cihazlara sunulur.")
+          if is_mandatory or min_supported > 0:
+              if min_supported > 0:
+                  body_lines.append(f"**[ZORUNLU GÜNCELLEME]** Sürüm kodu {min_supported} altındaki kullanıcılar için güncelleme zorunludur.")
+              else:
+                  body_lines.append("**[ZORUNLU GÜNCELLEME]** Bu sürüm tüm eski kullanıcılar için zorunlu tutulmuştur.")
+          if notes:
+              body_lines.append(notes)
+
+          with open("release_body.md", "w", encoding="utf-8") as f:
+              f.write("\n\n".join(body_lines))
+          PY
+
+      - name: APK Dosyasını Hazırla
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk ./ButceTakip.apk
 
-      - name: Latest Release Olarak Yayinla
+      - name: Release Olarak Yayınla
         uses: softprops/action-gh-release@v1
         with:
-          tag_name: "latest"
-          name: "Sürekli Güncel Sürüm"
-          body: "İşlem giriş pencerelerinin otomatik ve istemsiz kapanma sorunu çözüldü."
-          prerelease: false
+          tag_name: ${{ env.TAG_NAME }}
+          name: ${{ env.RELEASE_TITLE }}
+          body_path: release_body.md
+          prerelease: ${{ env.PRERELEASE }}
           files: |
             ButceTakip.apk
             version.json

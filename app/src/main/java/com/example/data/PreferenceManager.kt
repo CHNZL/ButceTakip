@@ -172,6 +172,10 @@ class PreferenceManager(context: Context) {
             prefs.edit().putString("home_ticker_asset_keys", arr.toString()).apply()
         }
 
+    var useTestUpdateChannel: Boolean
+        get() = prefs.getBoolean("use_test_update_channel", false)
+        set(value) = prefs.edit().putBoolean("use_test_update_channel", value).apply()
+
     fun resetHomeTickerAssetKeys() {
         prefs.edit().remove("home_ticker_asset_keys").apply()
     }

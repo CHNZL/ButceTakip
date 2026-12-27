@@ -910,6 +910,7 @@ fun DashboardScreen(
             isSyncingCloud = isSyncingCloud,
             lastCloudSyncError = lastCloudSyncError,
             isDarkTheme = isDark,
+            isTestChannel = viewModel.preferenceManager.useTestUpdateChannel,
             onToggleTheme = { viewModel.toggleDarkTheme(it) },
             onSyncCloudNow = {
                 val activityContext = context.findActivity() ?: context
@@ -931,7 +932,10 @@ fun DashboardScreen(
                     updateDialogState = if (info != null) {
                         UpdateDialogState.Available(info)
                     } else {
-                        UpdateDialogState.UpToDate(BuildConfig.VERSION_NAME)
+                        UpdateDialogState.UpToDate(
+                            currentVersion = BuildConfig.VERSION_NAME,
+                            isTestChannel = appUpdater.isTestChannelEnabled()
+                        )
                     }
                 }
             },
@@ -959,14 +963,17 @@ fun DashboardScreen(
     }
 
     updateDialogState?.let { dialogState ->
+        val isMandatory = (dialogState as? UpdateDialogState.Available)?.info?.isMandatory == true
         AppUpdateDialog(
             state = dialogState,
             onInstall = { info ->
                 appUpdater.downloadAndInstallUpdate(info)
-                Toast.makeText(context, "Güncelleme indiriliyor...", Toast.LENGTH_SHORT).show()
-                updateDialogState = null
             },
-            onDismiss = { updateDialogState = null }
+            onDismiss = {
+                if (!isMandatory) {
+                    updateDialogState = null
+                }
+            }
         )
     }
 
